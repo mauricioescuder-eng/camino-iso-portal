@@ -3026,7 +3026,11 @@ function programaIndicadorEstado(row, col) {
   var vNum = parseFloat(String(val).replace(',','.'));
   var mNum = parseFloat(String(meta).replace(',','.'));
   if (isNaN(vNum) || isNaN(mNum)) return null;
-  var menorEsMejor = unidad.indexOf('/') >= 0;
+  // Unidades tipo "km/l" (rendimiento: cuanto más alto, mejor) son la
+  // excepción dentro de las unidades con "/" — el resto (l/100 km,
+  // tasas de consumo en general) son al revés: menor es mejor.
+  var mayorEsMejorConSlash = unidad.indexOf('km/l') >= 0;
+  var menorEsMejor = unidad.indexOf('/') >= 0 && !mayorEsMejorConSlash;
   return menorEsMejor ? (vNum <= mNum ? 'ok' : 'bad') : (vNum >= mNum ? 'ok' : 'bad');
 }
 
@@ -3093,16 +3097,17 @@ function programaPctVigentes(rows) {
   return Math.round(vigentes / rows.length * 100);
 }
 
-// Litros cargados / km recorridos x 100, solo con los registros del
-// mes en curso (Combustible y Viajes de Transporte).
+// Km recorridos / litros cargados, solo con los registros del mes en
+// curso (Combustible y Viajes de Transporte). Cuanto más alto, más
+// eficiente (más km hechos por cada litro) — mayor es mejor.
 function programaConsumoGasoil(combArr, viajesArr) {
   var mesActual = programaHoyStr().slice(0,7);
   var litros = (combArr||[]).filter(function(c){ return String(c['fecha factura']||'').slice(0,7)===mesActual; })
     .reduce(function(s,c){ return s + (parseFloat(c['litros'])||0); }, 0);
   var km = (viajesArr||[]).filter(function(v){ return String(v['fecha viaje']||'').slice(0,7)===mesActual; })
     .reduce(function(s,v){ return s + (parseFloat(v['km recorridos'])||0); }, 0);
-  if (km <= 0) return null;
-  return (litros/km*100).toFixed(1);
+  if (litros <= 0) return null;
+  return (km/litros).toFixed(2);
 }
 
 function renderProgramaIndicadores() {
