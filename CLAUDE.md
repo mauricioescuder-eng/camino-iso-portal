@@ -70,3 +70,22 @@
   con `setColTodasCoincidencias`/`setColExacta` — no hay que
   reinventar esa lógica, solo reutilizar esas funciones si se agregan
   más campos.
+
+## Informes mensuales
+
+- **Siempre hay que incluir el Punto de Equilibrio del mes** (norma
+  fija desde el informe de noviembre 2026 en adelante, pedida
+  explícitamente por el usuario). Se toma del Dashboard de Transporte
+  → "Estructura de Costos", tarjeta "Punto de equilibrio (en
+  ingresos)", con el rango de fechas acotado al mes del informe.
+  Mencionar, como mínimo: Margen de contribución (%), PE necesario
+  ($), Ingresos reales ($), y si se superó o no (Excedente/Faltante).
+  Fórmula para poder explicarla si preguntan:
+  - Margen de contribución = (Ingresos − Costo Variable − Costo
+    Cuasi variable) ÷ Ingresos. Fijo no entra en esta cuenta porque
+    no depende de la actividad del mes.
+  - PE necesario ($) = Costo Fijo ÷ Margen de contribución.
+  - Excedente/Faltante = Ingresos reales − PE necesario. Ojo: esto es
+    un excedente de **ingresos**, no de ganancia — para volver a la
+    ganancia real (el "Margen" de la tarjeta de KPIs) hay que
+    multiplicarlo por el Margen de contribución.
