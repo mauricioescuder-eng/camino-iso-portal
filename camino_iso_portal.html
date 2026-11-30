@@ -4626,28 +4626,8 @@ function renderTranspKPIs(data, viajes) {
   // Litros de gasoil
   var combArr0 = data.combArr || window._transpCombArr || [];
   var totalLitros  = combArr0.reduce(function(s,c){ return s+(parseFloat(c['litros'])||0); },0);
-  // L/100km usando odómetro: diferencia de km entre cargas consecutivas por camión
-  var litrosPorKm = 0;
-  var combConKm = combArr0.filter(function(c){ return (parseFloat(c['km actuales'])||0) > 0; });
-  if (combConKm.length >= 2) {
-    var byMatComb = {};
-    combConKm.forEach(function(c) {
-      var m = c['matricula'] || 'x';
-      if (!byMatComb[m]) byMatComb[m] = [];
-      byMatComb[m].push({km: parseFloat(c['km actuales']), litros: parseFloat(c['litros'])||0});
-    });
-    var litOdo = 0, kmOdo = 0;
-    Object.values(byMatComb).forEach(function(arr) {
-      arr.sort(function(a,b){ return a.km - b.km; });
-      for (var i = 1; i < arr.length; i++) {
-        var diff = arr[i].km - arr[i-1].km;
-        if (diff > 0 && diff < 50000) { litOdo += arr[i].litros; kmOdo += diff; }
-      }
-    });
-    litrosPorKm = kmOdo > 0 ? (litOdo / kmOdo * 100) : 0;
-  } else {
-    litrosPorKm = totalKm > 0 ? (totalLitros / totalKm * 100) : 0; // fallback
-  }
+  // Km recorridos (mismo km real del período, ver totalKm) ÷ litros consumidos.
+  var kmPorLitro = totalLitros > 0 ? (totalKm / totalLitros) : 0;
 
   // ── POR CAMIÓN (DAX: agrupar Operaciones por ID_Camion) ───────
   var byTruck = {};
@@ -4734,7 +4714,7 @@ function renderTranspKPIs(data, viajes) {
     + kpiBig('Costo total', fmt$(totalCosto), '#c0392b', '#fdecea', 'Prom. ' + fmt$(costoPorKm, 2) + '/km', 'openDrillThrough("costos")')
     + kpiBig('Margen', fmt$(margen), margen>=0?'#0f6e56':'#c0392b', margen>=0?'#e8f5e9':'#fdecea', '', 'openDrillThrough("viajes")')
     + kpiBig('% Margen', pct.toFixed(1) + ' %', colM, pct>=20?'#e8f5e9':pct>=10?'#fff8e1':'#fdecea', '', 'openDrillThrough("viajes")')
-    + kpiBig('Gasoil', fmtN(totalLitros,0) + ' L', '#1565c0', '#e3f2fd', fmtN(litrosPorKm,1) + ' L/100km', 'openDrillThrough("combustible")')
+    + kpiBig('Gasoil', fmtN(totalLitros,0) + ' L', '#1565c0', '#e3f2fd', 'Prom. ' + fmtN(kmPorLitro,2) + ' km/L', 'openDrillThrough("combustible")')
     + '</div>';
   document.getElementById('transp-indicadores').innerHTML = _dashRangoHtml + kpiHtml;
 
