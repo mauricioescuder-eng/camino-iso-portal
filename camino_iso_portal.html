@@ -6227,10 +6227,28 @@ function renderTranspTabla(data, tipo) {
       });
       var totKm = kmRealTotal(rows, _rango);
       // ── Costos por KM (DAX: Costo por KM = DIVIDE(Total Costos, Total Km)) ──
+      // Los costos tienen que quedar acotados al mismo Desde/Hasta que
+      // ya se usó para filtrar los viajes (rows) y el km — si no, un
+      // gasto cargado fuera del período elegido se suma igual y el
+      // costo/km deja de corresponder al km mostrado.
+      function _enRangoViajes(fechaStr) {
+        var f = String(fechaStr||'').substring(0,10);
+        if (!f) return false;
+        if (_rango.desde && f < _rango.desde) return false;
+        if (_rango.hasta && f > _rango.hasta) return false;
+        return true;
+      }
+      var _filtroActivoViajes = !!(_rango.desde || _rango.hasta);
       var _combArr  = window._transpCombArr  || [];
       var _mantArr  = window._transpMantArr  || [];
       var _fijosArr = window._transpFijosArr || [];
       var _neumArr  = window._transpNeumaticosArr || [];
+      if (_filtroActivoViajes) {
+        _combArr  = _combArr.filter(function(c){ return _enRangoViajes(c['fecha factura']||c['timestamp']); });
+        _mantArr  = _mantArr.filter(function(m){ return _enRangoViajes(m['fecha']||m['timestamp']); });
+        _fijosArr = _fijosArr.filter(function(f){ return _enRangoViajes(f['fecha']); });
+        _neumArr  = _neumArr.filter(function(n){ return _enRangoViajes(n['fecha_instalacion']); });
+      }
       var _totComb     = _combArr.reduce(function(s,c){ return s+(parseFloat(c['total'])||0); },0);
       var _totMantVar  = _mantArr.reduce(function(s,m){ return tipoMant(m['area'])==='variable'     ? s+toUYU(parseFloat(m['costo'])||0,m['moneda']) : s; },0);
       var _totMantCuasi= _mantArr.reduce(function(s,m){ return tipoMant(m['area'])==='cuasivariable'? s+toUYU(parseFloat(m['costo'])||0,m['moneda']) : s; },0);
