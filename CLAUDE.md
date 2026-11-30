@@ -73,6 +73,33 @@
 
 ## Informes mensuales
 
+- **Estructura fija para todos los informes mensuales** (acordada con
+  el usuario el 30/11/2026, para que todos los informes se arranquen
+  del mismo molde en vez de armarse distinto cada vez). Se puede ir
+  ajustando con el tiempo, pero el orden base es:
+  1. Portada — logo, período del informe, fecha.
+  2. Resumen ejecutivo — ingresos, costo total, margen y % margen del
+     mes, en 4-5 líneas.
+  3. Punto de equilibrio — ver norma debajo.
+  4. Estructura de costos — Variable / Cuasi variable / Fijo, montos
+     y %.
+  5. Indicadores por km — Costo total/km, Variable/km, Cuasi-var/km,
+     Fijo/km.
+  6. Combustible — litros cargados, km/L del mes, por camión.
+  7. Mantenimientos — resumen por camión (monto total, cantidad de
+     intervenciones), repuestos por categoría y más usados.
+  8. Resultados por camión — ingresos, costos, margen y ocupación de
+     flota por unidad.
+  9. Documentación / vencimientos — ITV, PNC, Seguros próximos a
+     vencer.
+  10. Seguimiento del programa ISO — indicadores (Documentación
+      vigente, Mantenimientos en fecha, Consumo de gasoil, Gastos
+      cargados) y acciones abiertas/cerradas.
+  11. Comparación mes a mes — desde que haya 2+ meses cargados, una
+      tabla o gráfico con la evolución de los indicadores clave.
+  12. Anexo — detalle de repuestos por camión (tablas largas que no
+      conviene meter en el cuerpo).
+
 - **Siempre hay que incluir el Punto de Equilibrio del mes** (norma
   fija desde el informe de noviembre 2026 en adelante, pedida
   explícitamente por el usuario). Se toma del Dashboard de Transporte
