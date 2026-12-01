@@ -7077,6 +7077,27 @@ function renderTranspTabla(data, tipo) {
           + '</div></div>';
       }
 
+      // Litros cargados con Tarjeta Flota vs. el resto — dato que le
+      // importa al cliente, se saca de "Observaciones" (ej. "Tanque
+      // lleno- tarjeta flota"), no hay un campo dedicado en el form.
+      var _litrosFlota = 0, _litrosOtroPago = 0;
+      rows.forEach(function(r){
+        var obs = String(r['observaciones']||'').toLowerCase();
+        var lit = parseFloat(r['litros']) || 0;
+        if (obs.indexOf('tarjeta flota') >= 0) _litrosFlota += lit; else _litrosOtroPago += lit;
+      });
+      var _flotaDonutHtml = '';
+      if (_litrosFlota + _litrosOtroPago > 0) {
+        var _flotaItems = [
+          {label:'Tarjeta Flota', val:_litrosFlota, color:'#1E6B2E'},
+          {label:'Otro / sin especificar', val:_litrosOtroPago, color:'#F07820'}
+        ];
+        _flotaDonutHtml = '<div class="chart-wrap" style="margin:0 0 16px;padding:16px 18px">'
+          + '<h4 style="margin:0 0 12px;font-size:13px">💳 Litros cargados con Tarjeta Flota</h4>'
+          + svgDonutGen(_flotaItems)
+          + '</div>';
+      }
+
       indicHtml = '<div class="reg-kpi-grid" style="grid-template-columns:repeat(5,1fr);margin-bottom:16px">'
         + kpi('Registros',       rows.length,               'cargas',          '#185fa5')
         + kpi('Litros totales',  fmtN(totLt,0)+' L',        'acumulado',       '#F07820')
@@ -7085,7 +7106,8 @@ function renderTranspTabla(data, tipo) {
         + kpi('Costo comb. / km', fmt$(_combPorKm),          'Prom. $U '+(parseFloat(_precioProm)||0).toLocaleString('es-UY',{minimumFractionDigits:1,maximumFractionDigits:1})+'/L', '#854f0b')
         + '</div>'
         + _combChartHtml
-        + _camionesHtml;
+        + _camionesHtml
+        + _flotaDonutHtml;
     } else if (tipo === 'costosFijos') {
       // Las tarjetas de análisis mezclan registros en UYU y USD, así que
       // necesitan convertir todo a una sola moneda para poder sumarlos.
@@ -7449,6 +7471,27 @@ function renderTranspTabla(data, tipo) {
         html += '<div id="'+gslug+'" style="display:none;margin:0 0 16px"><div class="card" style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:12px">'
           + _theadHtml + buildFilasHtml(grupo) + '</table></div></div>';
       });
+    } else if (tipo === 'combustible') {
+      // Por defecto solo se muestran las últimas 5 cargas (no toda la
+      // tabla), con un botón "Ver más" para traer el resto sin volver
+      // a pedirle nada al servidor.
+      var filasTablaComb = rows;
+      var _masInfoHtmlComb = '';
+      if (rows.length > 5) {
+        if (!window._transpVerTodoCombustible) {
+          filasTablaComb = rows.slice(-5);
+          var _ocultosComb = rows.length - filasTablaComb.length;
+          _masInfoHtmlComb = '<div style="padding:10px 0;text-align:center">'
+            + '<button onclick="verMasCombustible()" style="padding:6px 16px;border-radius:6px;border:1px solid #1E6B2E;background:#fff;color:#1E6B2E;font-size:12px;cursor:pointer;font-weight:700">Ver más ('+_ocultosComb+' más) ▾</button>'
+            + '</div>';
+        } else {
+          _masInfoHtmlComb = '<div style="padding:10px 0;text-align:center">'
+            + '<button onclick="verMenosCombustible()" style="padding:6px 16px;border-radius:6px;border:1px solid var(--border);background:var(--card);color:var(--text);font-size:12px;cursor:pointer">Ver menos ▴</button>'
+            + '</div>';
+        }
+      }
+      html = monedaToggleHtml + '<div class="card" style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:12px">'
+        + _theadHtml + buildFilasHtml(filasTablaComb) + '</table></div>' + _masInfoHtmlComb;
     } else {
       // ── Viajes: por defecto solo se muestra la última semana cargada
       // (no la semana calendario, sino los últimos 7 días con datos),
@@ -7828,6 +7871,16 @@ function verMenosViajes() {
   window._transpVerTodoViajes = false;
   var full = (window._transpTablaFull || {})['viajes'] || [];
   renderTranspTabla(full, 'viajes');
+}
+function verMasCombustible() {
+  window._transpVerTodoCombustible = true;
+  var full = (window._transpTablaFull || {})['combustible'] || [];
+  renderTranspTabla(full, 'combustible');
+}
+function verMenosCombustible() {
+  window._transpVerTodoCombustible = false;
+  var full = (window._transpTablaFull || {})['combustible'] || [];
+  renderTranspTabla(full, 'combustible');
 }
 
 // Marca/desmarca un viaje como Facturado — lo identifica por su fila
