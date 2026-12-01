@@ -2784,6 +2784,31 @@ function programaEvidenciaHtml(v) {
   return t;
 }
 
+// El requisito de norma (columna "Requisito ISO 9001" en la hoja
+// Acciones, y la futura "Descripción del requisito") no tiene una
+// clave fija conocida de antemano porque depende de cómo la exponga
+// el backend — se busca por nombre (que contenga "requisito") en vez
+// de asumir una clave exacta, así funciona aunque el backend la arme
+// distinto. Si la acción es de otra norma (no ISO 9001), el texto
+// cargado en la celda ya tiene que aclararlo (ej. "ISO 45001 - 6.1.2").
+function programaRequisitoTexto(r) {
+  var claveNum = Object.keys(r).filter(function(k){
+    var kl = k.toLowerCase();
+    return kl.indexOf('requisito') >= 0 && kl.indexOf('descripcion') < 0 && kl.indexOf('descripción') < 0;
+  })[0];
+  var claveDesc = Object.keys(r).filter(function(k){
+    var kl = k.toLowerCase();
+    return kl.indexOf('requisito') >= 0 && (kl.indexOf('descripcion') >= 0 || kl.indexOf('descripción') >= 0);
+  })[0];
+  var num = claveNum ? String(r[claveNum]||'').trim() : '';
+  var desc = claveDesc ? String(r[claveDesc]||'').trim() : '';
+  if (!num && !desc) return '<span style="color:var(--muted)">—</span>';
+  var normaPrefijo = /iso|45001|14001|9001/i.test(num) ? '' : 'ISO 9001 ';
+  var linea1 = num ? normaPrefijo + num : '';
+  var linea2 = desc ? '<div style="font-size:11px;color:var(--muted)">'+desc+'</div>' : '';
+  return (linea1 || '<span style="color:var(--muted)">—</span>') + linea2;
+}
+
 var PROGRAMA_ESTADOS = ['Cerrado','En curso','Pendiente'];
 var PROGRAMA_ESTADO_COLOR = {Cerrado:'#0f6e56', 'En curso':'#185fa5', Pendiente:'#9b8ee8'};
 
@@ -2937,11 +2962,11 @@ function renderProgramaAcciones() {
 
   var html = filtrosHtml + '<div class="card" style="overflow-x:auto">'
     + '<table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr style="background:var(--gray)">'
-    + th('N°') + th('Área') + th('Asunto') + th('Acción') + th('Responsable') + th('Prioridad') + th('Plazo vigente') + th('Estado') + th('Evidencia') + th('Eficaz')
+    + th('N°') + th('Área') + th('Asunto') + th('Acción') + th('Responsable') + th('Prioridad') + th('Plazo vigente') + th('Estado') + th('Evidencia') + th('Eficaz') + th('Requisito')
     + '</tr></thead><tbody>';
 
   if (!filtered.length) {
-    html += '<tr><td colspan="10" style="padding:20px;text-align:center;color:var(--muted)">Sin acciones para este filtro.</td></tr>';
+    html += '<tr><td colspan="11" style="padding:20px;text-align:center;color:var(--muted)">Sin acciones para este filtro.</td></tr>';
   }
   filtered.forEach(function(r){
     var vencida = programaVencida(r);
@@ -2956,6 +2981,7 @@ function renderProgramaAcciones() {
       + '<td style="padding:8px">'+estadoBadge+'</td>'
       + '<td style="padding:8px">'+programaEvidenciaHtml(r.evidencia)+'</td>'
       + td(programaEficaz(r) ? '✅' : (r.estado==='Cerrado' ? '—' : ''))
+      + '<td style="padding:8px">'+programaRequisitoTexto(r)+'</td>'
       + '</tr>';
   });
   html += '</tbody></table></div>';
