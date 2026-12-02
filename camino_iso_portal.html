@@ -7089,8 +7089,8 @@ function renderTranspTabla(data, tipo) {
       var _flotaDonutHtml = '';
       if (_litrosFlota + _litrosOtroPago > 0) {
         var _flotaItems = [
-          {label:'Tarjeta Flota', val:_litrosFlota, color:'#1E6B2E'},
-          {label:'Otro / sin especificar', val:_litrosOtroPago, color:'#F07820'}
+          {label:'Tarjeta Flota', val:_litrosFlota, color:'#1E6B2E', extra:fmtN(_litrosFlota,0)+' L'},
+          {label:'Otro / sin especificar', val:_litrosOtroPago, color:'#F07820', extra:fmtN(_litrosOtroPago,0)+' L'}
         ];
         _flotaDonutHtml = '<div class="chart-wrap" style="margin:0 0 16px;padding:16px 18px">'
           + '<h4 style="margin:0 0 12px;font-size:13px">💳 Litros cargados con Tarjeta Flota</h4>'
