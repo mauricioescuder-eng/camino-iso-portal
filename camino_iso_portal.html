@@ -7078,15 +7078,13 @@ function renderTranspTabla(data, tipo) {
       }
 
       // Litros cargados con Tarjeta Flota vs. el resto — dato que le
-      // importa al cliente. En la práctica "Tarjeta Flota" aparece
-      // como valor del Proveedor (reemplazando el nombre real de la
-      // estación), y en algunos registros viejos también en
-      // Observaciones — hay que mirar los dos campos.
+      // importa al cliente. "Tarjeta Flota" aparece como valor del
+      // campo Proveedor (reemplazando el nombre real de la estación).
       var _litrosFlota = 0, _litrosOtroPago = 0;
       rows.forEach(function(r){
-        var texto = (String(r['proveedor']||'') + ' ' + String(r['observaciones']||'')).toLowerCase();
+        var proveedor = String(r['proveedor']||'').toLowerCase();
         var lit = parseFloat(r['litros']) || 0;
-        if (texto.indexOf('tarjeta flota') >= 0) _litrosFlota += lit; else _litrosOtroPago += lit;
+        if (proveedor.indexOf('tarjeta flota') >= 0) _litrosFlota += lit; else _litrosOtroPago += lit;
       });
       var _flotaDonutHtml = '';
       if (_litrosFlota + _litrosOtroPago > 0) {
