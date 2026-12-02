@@ -7078,13 +7078,15 @@ function renderTranspTabla(data, tipo) {
       }
 
       // Litros cargados con Tarjeta Flota vs. el resto — dato que le
-      // importa al cliente, se saca de "Observaciones" (ej. "Tanque
-      // lleno- tarjeta flota"), no hay un campo dedicado en el form.
+      // importa al cliente. En la práctica "Tarjeta Flota" aparece
+      // como valor del Proveedor (reemplazando el nombre real de la
+      // estación), y en algunos registros viejos también en
+      // Observaciones — hay que mirar los dos campos.
       var _litrosFlota = 0, _litrosOtroPago = 0;
       rows.forEach(function(r){
-        var obs = String(r['observaciones']||'').toLowerCase();
+        var texto = (String(r['proveedor']||'') + ' ' + String(r['observaciones']||'')).toLowerCase();
         var lit = parseFloat(r['litros']) || 0;
-        if (obs.indexOf('tarjeta flota') >= 0) _litrosFlota += lit; else _litrosOtroPago += lit;
+        if (texto.indexOf('tarjeta flota') >= 0) _litrosFlota += lit; else _litrosOtroPago += lit;
       });
       var _flotaDonutHtml = '';
       if (_litrosFlota + _litrosOtroPago > 0) {
