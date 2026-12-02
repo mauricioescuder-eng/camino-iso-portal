@@ -7078,13 +7078,13 @@ function renderTranspTabla(data, tipo) {
       }
 
       // Litros cargados con Tarjeta Flota vs. el resto — dato que le
-      // importa al cliente, se saca de "Observaciones" (ej. "Tanque
-      // lleno- tarjeta flota"), no hay un campo dedicado en el form.
+      // importa al cliente. "Tarjeta Flota" aparece como valor del
+      // campo Proveedor (reemplazando el nombre real de la estación).
       var _litrosFlota = 0, _litrosOtroPago = 0;
       rows.forEach(function(r){
-        var obs = String(r['observaciones']||'').toLowerCase();
+        var proveedor = String(r['proveedor']||'').toLowerCase();
         var lit = parseFloat(r['litros']) || 0;
-        if (obs.indexOf('tarjeta flota') >= 0) _litrosFlota += lit; else _litrosOtroPago += lit;
+        if (proveedor.indexOf('tarjeta flota') >= 0) _litrosFlota += lit; else _litrosOtroPago += lit;
       });
       var _flotaDonutHtml = '';
       if (_litrosFlota + _litrosOtroPago > 0) {
@@ -7094,7 +7094,7 @@ function renderTranspTabla(data, tipo) {
         ];
         _flotaDonutHtml = '<div class="chart-wrap" style="margin:0 0 16px;padding:16px 18px">'
           + '<h4 style="margin:0 0 12px;font-size:13px">💳 Litros cargados con Tarjeta Flota</h4>'
-          + svgDonutGen(_flotaItems)
+          + '<div style="max-width:320px">' + svgDonutGen(_flotaItems) + '</div>'
           + '</div>';
       }
 
