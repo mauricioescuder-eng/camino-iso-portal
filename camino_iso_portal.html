@@ -7094,7 +7094,7 @@ function renderTranspTabla(data, tipo) {
         ];
         _flotaDonutHtml = '<div class="chart-wrap" style="margin:0 0 16px;padding:16px 18px">'
           + '<h4 style="margin:0 0 12px;font-size:13px">💳 Litros cargados con Tarjeta Flota</h4>'
-          + svgDonutGen(_flotaItems)
+          + '<div style="max-width:320px">' + svgDonutGen(_flotaItems) + '</div>'
           + '</div>';
       }
 
