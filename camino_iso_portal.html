@@ -3126,13 +3126,22 @@ function programaPctVigentes(rows) {
 // Km recorridos / litros cargados, solo con los registros del mes en
 // curso (Combustible y Viajes de Transporte). Cuanto más alto, más
 // eficiente (más km hechos por cada litro) — mayor es mejor.
-function programaConsumoGasoil(combArr, viajesArr) {
+// El km usa la misma fuente que la pestaña Combustible del dashboard
+// de Transporte (kmRealTotal: GPS donde está cargado, si no el "Km
+// recorridos" de Viajes como respaldo — ver comentario en kmRealTotal),
+// para que este número coincida con lo que marca el portal, en vez de
+// sumar directo el campo de Viajes (que suele ser solo un tramo).
+function programaConsumoGasoil(combArr, viajesArr, kmGPSArr) {
   var mesActual = programaHoyStr().slice(0,7);
   var litros = (combArr||[]).filter(function(c){ return String(c['fecha factura']||'').slice(0,7)===mesActual; })
     .reduce(function(s,c){ return s + (parseFloat(c['litros'])||0); }, 0);
-  var km = (viajesArr||[]).filter(function(v){ return String(v['fecha viaje']||'').slice(0,7)===mesActual; })
-    .reduce(function(s,v){ return s + (parseFloat(v['km recorridos'])||0); }, 0);
   if (litros <= 0) return null;
+  var viajesMes = (viajesArr||[]).filter(function(v){ return String(v['fecha viaje']||v['timestamp']||'').slice(0,7)===mesActual; });
+  var _gpsPrevio = window._transpKmGPSArr;
+  window._transpKmGPSArr = kmGPSArr || [];
+  var km = kmRealTotal(viajesMes, {desde: mesActual+'-01', hasta: mesActual+'-31'});
+  window._transpKmGPSArr = _gpsPrevio;
+  if (km <= 0) return null;
   return (km/litros).toFixed(2);
 }
 
@@ -3156,18 +3165,19 @@ function renderProgramaIndicadores() {
   if (!cliTransp) { window._programaIndAutoCache = {}; pintarProgramaIndicadoresConAuto({}); return; }
 
   var resultados = {};
-  var pendientes = 5;
+  var pendientes = 6;
   function listo() {
     pendientes--;
     if (pendientes > 0) return;
     var auto = {};
     var pctEquipos  = programaPctVigentes(resultados.docCamiones);
     var pctPersonal = programaPctVigentes(resultados.docChoferes);
-    var consumo     = programaConsumoGasoil(resultados.combustible, resultados.viajes);
+    var consumo     = programaConsumoGasoil(resultados.combustible, resultados.viajes, resultados.kmGPS);
     if (pctEquipos  !== null) auto['Documentación de equipos vigente']  = pctEquipos;
     if (pctPersonal !== null) auto['Documentación de personal vigente'] = pctPersonal;
     if (consumo     !== null) auto['Consumo de gasoil']                 = consumo;
     window._programaIndAutoCache = auto;
+    programaSincronizarIndicadoresAuto(auto);
 
     // "Gastos del mes cargados en el portal" no se puede automatizar
     // del todo — nadie carga en ningún lado cuántas facturas se
@@ -3196,6 +3206,40 @@ function renderProgramaIndicadores() {
   callTranspAPIForUrl(cliTransp.apiUrl, {action:'combustible'}, function(d){ resultados.combustible  = Array.isArray(d)?d:[]; listo(); });
   callTranspAPIForUrl(cliTransp.apiUrl, {action:'viajes'},      function(d){ resultados.viajes       = Array.isArray(d)?d:[]; listo(); });
   callTranspAPIForUrl(cliTransp.apiUrl, {action:'costosFijos'}, function(d){ resultados.costosFijos  = Array.isArray(d)?d:[]; listo(); });
+  callTranspAPIForUrl(cliTransp.apiUrl, {action:'kmGPS'},       function(d){ resultados.kmGPS        = Array.isArray(d)?d:[]; listo(); });
+}
+
+// Guarda en la planilla "Indicadores" el valor automático del mes en
+// curso para que no se pierda el mes que viene (ver comentario de
+// PROGRAMA_IND_AUTO más arriba: lo automático solo se calcula al vuelo
+// para el mes actual y nunca quedaba guardado, así que el mes siguiente
+// esa columna aparecía vacía para siempre). Solo escribe si la celda
+// todavía está vacía en la planilla — nunca pisa un valor ya cargado
+// (a mano o por una sincronización anterior), así un ajuste manual del
+// usuario queda firme. Requiere la acción 'guardarIndicadorAuto' del
+// lado del backend (Apps Script de "Seguimiento del programa", fuera
+// de este repo) — si todavía no existe, este llamado simplemente no
+// hace nada (la planilla sigue como está, sin romper la pantalla).
+function programaSincronizarIndicadoresAuto(auto) {
+  var base = window._programaIndicadores;
+  if (!base || !base.rows || !base.rows.length) return;
+  var mesActual = programaMesActualLabel();
+  if (base.headers.indexOf(mesActual) < 0) return;
+  Object.keys(auto).forEach(function(indicador) {
+    var fila = base.rows.filter(function(r){ return r['Indicador'] === indicador; })[0];
+    if (!fila) return;
+    var yaTieneValor = fila[mesActual] !== undefined && fila[mesActual] !== null && fila[mesActual] !== '';
+    if (yaTieneValor) return;
+    callProgramaAPI({action:'guardarIndicadorAuto', indicador: indicador, mes: mesActual, valor: auto[indicador]}, function(){
+      // Guardado — la próxima vez que se abra esta pantalla, ese valor
+      // ya va a venir de la planilla como cualquier otro cargado a mano.
+      fila[mesActual] = auto[indicador];
+    }, function(){
+      // Sin acción todavía del lado del backend (o falló el guardado):
+      // no pasa nada grave, el valor sigue mostrándose igual porque ya
+      // se calculó al vuelo más arriba — solo no queda persistido.
+    });
+  });
 }
 
 // Cuenta facturas "registradas en el portal" este mes: una fila de
