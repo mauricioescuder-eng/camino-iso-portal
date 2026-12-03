@@ -6821,21 +6821,37 @@ function renderTranspTabla(data, tipo) {
       // ── Repuestos más usados (analiza los campos de repuesto que ya
       // vienen cargados en el mismo formulario de mantenimiento) ──────
       var _repXNombre = {};
+      // Último precio pagado por repuesto (v1, a mejorar) — para cada
+      // nombre de repuesto, se guarda el registro más reciente por fecha
+      // que lo tenga cargado, de referencia al cliquearlo. No es confiable
+      // para los repuestos cargados en el "Otro" de su categoría, porque
+      // ahí el nombre es texto libre y no hay garantía de que se haya
+      // escrito igual entre una carga y otra.
+      var _ultimoPrecioRep = {};
       rows.forEach(function(r){
         (r.repuestos || []).forEach(function(rep){
           var key = rep.nombre;
           if (!_repXNombre[key]) _repXNombre[key] = {nombre: key, cantidad: 0, costo: 0};
           _repXNombre[key].cantidad += rep.cantidad;
           _repXNombre[key].costo    += toUYU(rep.costo_total, r['moneda']);
+          var actual = _ultimoPrecioRep[key];
+          if (!actual || String(r.fecha||'') > String(actual.fecha||'')) {
+            _ultimoPrecioRep[key] = {
+              costo_unitario: rep.costo_unitario, moneda: r['moneda'], fecha: r.fecha||'',
+              taller: r['taller']||'', matricula: r.matricula||'', factura: r['factura']||''
+            };
+          }
         });
       });
+      window._transpUltimoPrecioRep = _ultimoPrecioRep;
       var _repArr = Object.keys(_repXNombre).map(function(k){ return _repXNombre[k]; })
                       .sort(function(a,b){ return b.cantidad - a.cantidad; });
       var _repuestosAnalisisHtml = '';
       if (_repArr.length > 0) {
         function _repRow(x) {
+          var _nEsc = String(x.nombre||'').replace(/\\/g,'\\\\').replace(/'/g,"\\'");
           return '<tr style="border-bottom:1px solid var(--border)">'
-            + '<td style="padding:6px 8px;font-size:12px">'+x.nombre+'</td>'
+            + '<td style="padding:6px 8px;font-size:12px;cursor:pointer;color:#185fa5" onclick="verUltimoPrecioRepuesto(\''+_nEsc+'\')" title="Click para ver el último precio pagado">'+x.nombre+'</td>'
             + '<td style="padding:6px 8px;font-size:12px;text-align:right;font-weight:700">'+fmtN(x.cantidad,0)+'</td>'
             + '<td style="padding:6px 8px;font-size:12px;text-align:right">'+fmt$(x.costo)+'</td>'
             + '</tr>';
@@ -6893,8 +6909,9 @@ function renderTranspTabla(data, tipo) {
             + '<th style="padding:4px 8px;text-align:right">Costo UYU</th>'
             + '</tr></thead><tbody>'
             + artArr.map(function(x){
+                var _nEsc = String(x.nombre||'').replace(/\\/g,'\\\\').replace(/'/g,"\\'");
                 return '<tr style="border-bottom:1px solid var(--border)">'
-                  + '<td style="padding:4px 8px">'+x.nombre+'</td>'
+                  + '<td style="padding:4px 8px;cursor:pointer;color:#185fa5" onclick="verUltimoPrecioRepuesto(\''+_nEsc+'\')" title="Click para ver el último precio pagado">'+x.nombre+'</td>'
                   + '<td style="padding:4px 8px;color:var(--muted)">'+x.categoria+'</td>'
                   + '<td style="padding:4px 8px;text-align:right">'+fmtN(x.cantidad,0)+'</td>'
                   + '<td style="padding:4px 8px;text-align:right;font-weight:600">'+fmt$(x.costo)+'</td>'
@@ -7791,6 +7808,22 @@ function toggleRepCamion(id) {
   var row = document.getElementById(id);
   if (!row) return;
   row.style.display = (row.style.display === 'none') ? '' : 'none';
+}
+
+// Último precio pagado por un repuesto — v1 simple con toast, para ver
+// cómo se ve el dato; se puede mejorar más adelante (ej. mostrarlo en un
+// cuadro en vez de un toast, o guardar un historial en vez de solo el
+// último). Busca en el mapa armado al renderizar Mantenimientos (ver
+// _ultimoPrecioRep en renderTranspTabla, tipo 'mantenimientos').
+function verUltimoPrecioRepuesto(nombre) {
+  var info = (window._transpUltimoPrecioRep || {})[nombre];
+  if (!info) { toast('Sin precio de referencia para "'+nombre+'".', true); return; }
+  var txt = '🔩 ' + nombre + ': último precio ' + fmtMon(info.costo_unitario, info.moneda)
+    + (info.fecha ? ' · ' + info.fecha : '')
+    + (info.taller ? ' · ' + info.taller : '')
+    + (info.matricula ? ' · ' + info.matricula : '')
+    + (info.factura ? ' · Fact. ' + info.factura : '');
+  toast(txt);
 }
 
 // Cambia el rango de fechas elegido para Viajes/Combustible/Mantenimientos
