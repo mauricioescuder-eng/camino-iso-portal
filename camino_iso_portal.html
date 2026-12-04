@@ -3233,15 +3233,7 @@ function renderProgramaIndicadores() {
     window._programaIndAutoCache = auto;
     programaSincronizarIndicadoresAuto(auto);
 
-    // "Gastos del mes cargados en el portal" no se puede automatizar
-    // del todo — nadie carga en ningún lado cuántas facturas se
-    // RECIBIERON (eso solo lo sabés vos). Lo que sí se puede contar
-    // solo es cuántas quedaron REGISTRADAS (Combustible + Costos
-    // Fijos), así que se lo mostramos como referencia junto al
-    // indicador: lo divide a mano con la cantidad que recibió.
-    var registradas = programaFacturasRegistradas(resultados.combustible, resultados.costosFijos);
     var ayuda = {};
-    ayuda['Gastos del mes cargados en el portal'] = '📋 ' + registradas + ' factura' + (registradas===1?'':'s') + ' registrada' + (registradas===1?'':'s') + ' este mes (Combustible + Costos Fijos) — dividir por las recibidas';
 
     // "Chequeos previos al viaje realizados" tampoco se puede
     // automatizar del todo — no hay ningún registro digital de los
@@ -3298,16 +3290,6 @@ function programaSincronizarIndicadoresAuto(auto) {
   });
 }
 
-// Cuenta facturas "registradas en el portal" este mes: una fila de
-// Combustible (siempre tiene factura) más una fila de Costos Fijos
-// (gastos varios: repuestos, gomería, seguros, etc.) cuentan cada una
-// como una factura registrada.
-function programaFacturasRegistradas(combArr, fijosArr) {
-  var mesActual = programaHoyStr().slice(0,7);
-  var nComb  = (combArr||[]).filter(function(c){ return String(c['fecha factura']||'').slice(0,7)===mesActual; }).length;
-  var nFijos = (fijosArr||[]).filter(function(f){ return String(f['fecha']||'').slice(0,7)===mesActual; }).length;
-  return nComb + nFijos;
-}
 
 // Cantidad de camiones distintos (matrícula) que viajaron este mes —
 // denominador de referencia para "Chequeos previos al viaje
