@@ -3106,7 +3106,7 @@ function pintarHojaGenerica(data, titulo, icono, esIndicadores, autoSet, ayudaMa
 // mano. "Mantenimientos realizados en fecha" queda afuera por ahora
 // (no hay todavía un dato de "próximo mantenimiento" confiable en
 // Transporte para compararlo).
-var PROGRAMA_IND_AUTO = ['Documentación de equipos vigente', 'Documentación de personal vigente', 'Consumo de gasoil'];
+var PROGRAMA_IND_AUTO = ['Documentación de equipos vigente', 'Documentación de personal vigente', 'Consumo de gasoil', 'Margen %', 'Costo por km'];
 
 function programaMesActualLabel() {
   var hoy = new Date();
@@ -3145,6 +3145,55 @@ function programaConsumoGasoil(combArr, viajesArr, kmGPSArr) {
   return (km/litros).toFixed(2);
 }
 
+// Ingresos y costos del mes en curso — misma fuente y misma fórmula
+// que las tarjetas "Ingresos Totales"/"Costo total"/"Margen" del
+// Dashboard de Transporte (Ingresos = ingresoViaje() por viaje, Costos
+// = Combustible + Mantenimientos + Costos Fijos + Neumáticos, todo
+// convertido a UYU con el tipo de cambio que esté puesto en el
+// dashboard — ver toUYU()/getTc()). Se arma una sola vez y de ahí
+// salen tanto Margen % como Costo por km, para no repetir el filtro
+// por mes en cada uno.
+function programaIngresosCostosMes(viajesArr, combArr, mantArr, fijosArr, neumArr) {
+  var mesActual = programaHoyStr().slice(0,7);
+  function enMes(f) { return String(f||'').slice(0,7) === mesActual; }
+  var viajesMes = (viajesArr||[]).filter(function(v){ return enMes(v['fecha viaje']||v['timestamp']); });
+  var combMes   = (combArr||[]).filter(function(c){ return enMes(c['fecha factura']); });
+  var mantMes   = (mantArr||[]).filter(function(m){ return enMes(m['fecha']); });
+  var fijosMes  = (fijosArr||[]).filter(function(f){ return enMes(f['fecha']); });
+  var neumMes   = (neumArr||[]).filter(function(n){ return enMes(n['fecha_instalacion']); });
+
+  var ingresos = viajesMes.reduce(function(s,v){ return s + toUYU(ingresoViaje(v), v['moneda']); }, 0);
+  var costos = 0;
+  combMes.forEach(function(c){ costos += toUYU(c['total'], 'UYU'); });
+  mantMes.forEach(function(m){ costos += toUYU(m['costo'], m['moneda']); });
+  fijosMes.forEach(function(f){ costos += toUYU(f['monto'], f['moneda']); });
+  neumMes.forEach(function(n){ costos += toUYU(n['costo'], n['moneda']); });
+
+  return {ingresos: ingresos, costos: costos, viajesMes: viajesMes};
+}
+
+// % Margen = (Ingresos - Costos) / Ingresos — igual que la tarjeta
+// "% Margen" del Dashboard. Sin ingresos cargados en el mes no hay
+// nada que calcular (evita un "-100%" artificial en vez de "sin dato").
+function programaMargenPct(resumen) {
+  if (!resumen || resumen.ingresos <= 0) return null;
+  var margen = resumen.ingresos - resumen.costos;
+  return (margen / resumen.ingresos * 100).toFixed(1);
+}
+
+// Costo por km = Costo total del mes / km real del mes (GPS, igual que
+// Consumo de gasoil — ver kmRealTotal()).
+function programaCostoPorKm(resumen, kmGPSArr) {
+  if (!resumen) return null;
+  var mesActual = programaHoyStr().slice(0,7);
+  var _gpsPrevio = window._transpKmGPSArr;
+  window._transpKmGPSArr = kmGPSArr || [];
+  var km = kmRealTotal(resumen.viajesMes, {desde: mesActual+'-01', hasta: mesActual+'-31'});
+  window._transpKmGPSArr = _gpsPrevio;
+  if (km <= 0) return null;
+  return (resumen.costos / km).toFixed(2);
+}
+
 function renderProgramaIndicadores() {
   if (!window._programaIndicadores) {
     document.getElementById('programa-contenido').innerHTML = '<div style="padding:30px;text-align:center;color:var(--muted)">Cargando...</div>';
@@ -3165,7 +3214,7 @@ function renderProgramaIndicadores() {
   if (!cliTransp) { window._programaIndAutoCache = {}; pintarProgramaIndicadoresConAuto({}); return; }
 
   var resultados = {};
-  var pendientes = 6;
+  var pendientes = 8;
   function listo() {
     pendientes--;
     if (pendientes > 0) return;
@@ -3173,9 +3222,14 @@ function renderProgramaIndicadores() {
     var pctEquipos  = programaPctVigentes(resultados.docCamiones);
     var pctPersonal = programaPctVigentes(resultados.docChoferes);
     var consumo     = programaConsumoGasoil(resultados.combustible, resultados.viajes, resultados.kmGPS);
+    var resumenMes  = programaIngresosCostosMes(resultados.viajes, resultados.combustible, resultados.mantenimientos, resultados.costosFijos, resultados.neumaticos);
+    var margenPct   = programaMargenPct(resumenMes);
+    var costoPorKm  = programaCostoPorKm(resumenMes, resultados.kmGPS);
     if (pctEquipos  !== null) auto['Documentación de equipos vigente']  = pctEquipos;
     if (pctPersonal !== null) auto['Documentación de personal vigente'] = pctPersonal;
     if (consumo     !== null) auto['Consumo de gasoil']                 = consumo;
+    if (margenPct   !== null) auto['Margen %']                          = margenPct;
+    if (costoPorKm  !== null) auto['Costo por km']                      = costoPorKm;
     window._programaIndAutoCache = auto;
     programaSincronizarIndicadoresAuto(auto);
 
@@ -3207,6 +3261,8 @@ function renderProgramaIndicadores() {
   callTranspAPIForUrl(cliTransp.apiUrl, {action:'viajes'},      function(d){ resultados.viajes       = Array.isArray(d)?d:[]; listo(); });
   callTranspAPIForUrl(cliTransp.apiUrl, {action:'costosFijos'}, function(d){ resultados.costosFijos  = Array.isArray(d)?d:[]; listo(); });
   callTranspAPIForUrl(cliTransp.apiUrl, {action:'kmGPS'},       function(d){ resultados.kmGPS        = Array.isArray(d)?d:[]; listo(); });
+  callTranspAPIForUrl(cliTransp.apiUrl, {action:'mantenimientos'}, function(d){ resultados.mantenimientos = Array.isArray(d)?d:[]; listo(); });
+  callTranspAPIForUrl(cliTransp.apiUrl, {action:'neumaticos'},  function(d){ resultados.neumaticos    = Array.isArray(d)?d:[]; listo(); });
 }
 
 // Guarda en la planilla "Indicadores" el valor automático del mes en
