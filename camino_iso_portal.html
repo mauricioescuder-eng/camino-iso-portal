@@ -386,6 +386,7 @@ tr:hover td{background:#faf9f6}
         </div>
         <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:16px">
           <div id="transp-filtros" style="display:flex;gap:6px;flex-wrap:wrap">
+            <button class="fb" id="tab-facturacion" onclick="loadTransporte('facturacion',this)">💰 Facturación</button>
             <button class="fb active" id="tab-dashboard" onclick="loadTransporte('kpis',this)">📊 Dashboard</button>
             <button class="fb" id="tab-viajes" onclick="loadTransporte('viajes',this)">🚛 Viajes</button>
             <button class="fb" id="tab-combustible" onclick="loadTransporte('combustible',this)">⛽ Combustible</button>
@@ -2579,7 +2580,21 @@ function loadTransporte(vista, btn) {
         '</div>';
     });
   } else {
-    if (vista === 'costos-fijos') {
+    if (vista === 'facturacion') {
+      callTranspAPI({action:'facturacion'}, function(facData) {
+        var facArr = Array.isArray(facData) ? facData : [];
+        if (window._transpViajesRaw && window._transpViajesRaw.length > 0) {
+          renderFacturacion(facArr);
+        } else {
+          callTranspAPI({action:'viajes'}, function(vData) {
+            window._transpViajesRaw = Array.isArray(vData) ? vData : [];
+            renderFacturacion(facArr);
+          }, function(){ renderFacturacion(facArr); });
+        }
+      }, function(){
+        document.getElementById('transp-contenido').innerHTML = '<div style="padding:40px;text-align:center;color:var(--muted)">No se pudo conectar con la API.</div>';
+      });
+    } else if (vista === 'costos-fijos') {
       ensureFlotaLoaded(renderFormCostosFijos);
     } else if (vista === 'documentacion') {
       renderDocumentacion();
@@ -2642,6 +2657,130 @@ function loadTransporte(vista, btn) {
       });
     }
   }
+}
+
+// Facturación por mes — para los meses que ya tienen Viajes cargados
+// (octubre 2026 en adelante) se calcula el Ingreso en vivo sumando
+// ingresoViaje() de ese mes (mismo criterio de parseo de fecha que el
+// resto del dashboard: ISO primero, Date() después); para los meses
+// anteriores se usa el monto cargado a mano en la hoja "Facturación"
+// (viene del Excel de facturas del cliente). El gráfico agrupa por
+// año para que, apenas arranque 2027, se compare solo con 2026.
+function renderFacturacion(facArr) {
+  var viajes = window._transpViajesRaw || [];
+
+  var viajesPorMes = {};
+  viajes.forEach(function(v) {
+    var f = v['fecha viaje'] || v['timestamp'] || '';
+    if (!f) return;
+    var key;
+    var mISO = String(f).match(/^(\d{4})-(\d{2})/);
+    if (mISO) {
+      key = mISO[1] + '-' + mISO[2];
+    } else {
+      var d = new Date(f);
+      if (!isNaN(d.getTime())) {
+        var yr = d.getFullYear(), mo = d.getMonth() + 1;
+        key = yr + '-' + (mo < 10 ? '0' : '') + mo;
+      } else {
+        var parts = String(f).split('-');
+        if (parts.length < 2) return;
+        key = parts[0] + '-' + parts[1];
+      }
+    }
+    viajesPorMes[key] = (viajesPorMes[key] || 0) + toUSD(ingresoViaje(v), v['moneda']);
+  });
+
+  var datos = {};
+  (facArr || []).forEach(function(f) {
+    var y = parseInt(f['año'],10), m = parseInt(f['mes'],10);
+    if (!y || !m) return;
+    var key = y + '-' + (m < 10 ? '0' : '') + m;
+    datos[key] = { year:y, month:m, label:(f['meslabel']||(_MESES_LABEL_G[m-1]+' '+y)), monto:f['monto']||0, fuente:'excel' };
+  });
+  Object.keys(viajesPorMes).forEach(function(key) {
+    var parts = key.split('-');
+    var y = parseInt(parts[0],10), m = parseInt(parts[1],10);
+    if (!y || !m) return;
+    datos[key] = { year:y, month:m, label:_MESES_LABEL_G[m-1]+' '+y, monto:viajesPorMes[key], fuente:'portal' };
+  });
+
+  var claves = Object.keys(datos).sort();
+  var filas = claves.map(function(k){ return datos[k]; });
+
+  if (filas.length === 0) {
+    document.getElementById('transp-indicadores').innerHTML = '';
+    document.getElementById('transp-contenido').innerHTML = '<div style="padding:40px;text-align:center;color:var(--muted)">Todavía no hay datos de facturación cargados.</div>';
+    return;
+  }
+
+  var tablaHtml = '<div class="chart-wrap" style="margin-bottom:16px">'
+    + '<h4 style="margin:0 0 12px;font-size:13px">💰 Facturación por mes</h4>'
+    + '<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse">'
+    + '<thead><tr style="background:var(--gray)">'
+    + '<th style="padding:6px 10px;text-align:left;font-size:11px">Mes</th>'
+    + '<th style="padding:6px 10px;text-align:right;font-size:11px">Monto facturado</th>'
+    + '<th style="padding:6px 10px;text-align:left;font-size:11px">Fuente</th>'
+    + '</tr></thead><tbody>'
+    + filas.map(function(f) {
+        return '<tr><td style="padding:6px 10px;border-bottom:1px solid var(--border)">'+f.label+'</td>'
+          + '<td style="padding:6px 10px;text-align:right;border-bottom:1px solid var(--border);font-weight:700">US$ '+Math.round(f.monto).toLocaleString('es-UY')+'</td>'
+          + '<td style="padding:6px 10px;border-bottom:1px solid var(--border);font-size:11px;color:var(--muted)">'+(f.fuente==='portal' ? '📡 Portal (Viajes)' : '📋 Excel')+'</td></tr>';
+      }).join('')
+    + '</tbody></table></div></div>';
+
+  var years = [];
+  filas.forEach(function(f){ if (years.indexOf(f.year) < 0) years.push(f.year); });
+  years.sort();
+  var colores = ['#185fa5','#F07820','#1E6B2E','#a32d2d','#6c3fb5'];
+  var porMes = {};
+  filas.forEach(function(f) {
+    if (!porMes[f.month]) porMes[f.month] = {};
+    porMes[f.month][f.year] = f.monto;
+  });
+  var mesesConDatos = Object.keys(porMes).map(Number).sort(function(a,b){return a-b;});
+  var maxMonto = Math.max.apply(null, filas.map(function(f){ return f.monto; })) || 1;
+  var svgH = 180, grupoW = 70;
+  var barW = Math.floor((grupoW-10) / Math.max(1,years.length));
+  var svgW = Math.max(300, mesesConDatos.length * grupoW);
+  var barsHtml = '', labelsHtml = '';
+  mesesConDatos.forEach(function(mes, i) {
+    var xGrupo = i * grupoW + 5;
+    years.forEach(function(yr, j) {
+      var monto = (porMes[mes] && porMes[mes][yr]) || 0;
+      if (monto <= 0) return;
+      var h = Math.round((svgH - 30) * (monto / maxMonto));
+      var x = xGrupo + j * barW;
+      var y = svgH - h - 22;
+      var color = colores[years.indexOf(yr) % colores.length];
+      barsHtml += '<rect x="'+x+'" y="'+y+'" width="'+(barW-3)+'" height="'+h+'" fill="'+color+'" rx="2"><title>'+_MESES_LABEL_G[mes-1]+' '+yr+': US$ '+Math.round(monto).toLocaleString('es-UY')+'</title></rect>';
+      if (h > 16) barsHtml += '<text x="'+(x+(barW-3)/2)+'" y="'+(y-3)+'" font-size="8" fill="'+color+'" text-anchor="middle">'+(monto>=1000?(monto/1000).toFixed(0)+'k':Math.round(monto))+'</text>';
+    });
+    labelsHtml += '<text x="'+(xGrupo+(years.length*barW)/2)+'" y="'+(svgH-6)+'" font-size="9" fill="var(--muted)" text-anchor="middle">'+_MESES_LABEL_G[mes-1]+'</text>';
+  });
+  var leyendaHtml = years.map(function(yr,i){
+    return '<span style="margin-right:10px"><span style="display:inline-block;width:10px;height:10px;background:'+colores[i%colores.length]+';border-radius:2px;margin-right:4px"></span>'+yr+'</span>';
+  }).join('');
+  var chartHtml = '<div class="chart-wrap" style="margin-bottom:16px">'
+    + '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">'
+    + '<h4 style="margin:0;font-size:13px">📊 Comparación por año</h4>'
+    + '<span style="font-size:11px;color:var(--muted)">'+leyendaHtml+'</span>'
+    + '</div>'
+    + '<div style="overflow-x:auto"><svg viewBox="0 0 '+svgW+' '+svgH+'" style="width:100%;min-width:'+svgW+'px;height:'+svgH+'px;display:block">'
+    + barsHtml + labelsHtml + '</svg></div></div>';
+
+  var anioActual = years[years.length-1];
+  var filasAnioActual = filas.filter(function(f){ return f.year === anioActual; });
+  var totalAnioActual = filasAnioActual.reduce(function(s,f){ return s+f.monto; },0);
+  var ultimo = filas[filas.length-1];
+
+  document.getElementById('transp-indicadores').innerHTML = '<div class="reg-kpi-grid" style="grid-template-columns:repeat(3,1fr)">'
+    + kpi('Total facturado '+anioActual, 'US$ '+Math.round(totalAnioActual).toLocaleString('es-UY'), filasAnioActual.length+' mes'+(filasAnioActual.length===1?'':'es')+' cargados', '#0f6e56')
+    + kpi('Promedio mensual '+anioActual, 'US$ '+Math.round(totalAnioActual/(filasAnioActual.length||1)).toLocaleString('es-UY'), '', '#185fa5')
+    + kpi('Último mes', ultimo.label, 'US$ '+Math.round(ultimo.monto).toLocaleString('es-UY'), '#F07820')
+    + '</div>';
+
+  document.getElementById('transp-contenido').innerHTML = chartHtml + tablaHtml;
 }
 
 var _transpCbIdx = 0;
