@@ -2691,11 +2691,19 @@ function renderFacturacion(facArr) {
     viajesPorMes[key] = (viajesPorMes[key] || 0) + toUSD(ingresoViaje(v), v['moneda']);
   });
 
+  // Desde que el Portal lleva Viajes (octubre 2026 en adelante), esos
+  // meses se calculan SIEMPRE en vivo — nunca del Excel del cliente,
+  // ni siquiera como respaldo mientras un mes recién empieza y todavía
+  // no tiene ningún viaje cargado (mostraría facturación "fantasma" sin
+  // un solo viaje registrado, que es justo lo que no tiene que pasar).
+  // El Excel solo cubre los meses anteriores a esa fecha.
+  var FACTURACION_PORTAL_DESDE = '2026-10';
   var datos = {};
   (facArr || []).forEach(function(f) {
     var y = parseInt(f['año'],10), m = parseInt(f['mes'],10);
     if (!y || !m) return;
     var key = y + '-' + (m < 10 ? '0' : '') + m;
+    if (key >= FACTURACION_PORTAL_DESDE) return;
     datos[key] = { year:y, month:m, label:(f['meslabel']||(_MESES_LABEL_G[m-1]+' '+y)), monto:f['monto']||0, fuente:'excel' };
   });
   Object.keys(viajesPorMes).forEach(function(key) {
