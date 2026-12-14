@@ -5982,7 +5982,7 @@ function svgDonutTipo(tipoArr) {
   var colores = coloresPorTipoCarga(tipoArr.map(function(t){ return t.tipo; }));
   return svgDonutGen(tipoArr.map(function(t){
     return {label:t.tipo, val:t.ton, color:colores[t.tipo], extra: fmtN(t.ton,0)+' t'};
-  }));
+  }), {maxLegend:5});
 }
 
 // Mismo donut, pero pesado por Ingreso (ya convertido a la moneda de
@@ -5997,14 +5997,20 @@ function svgDonutTipoIngreso(tipoIngArr) {
   var colores = coloresPorTipoCarga(tipoIngArr.map(function(t){ return t.tipo; }));
   return svgDonutGen(tipoIngArr.map(function(t){
     return {label:t.tipo, val:t.ing, color:colores[t.tipo], extra: fmtN(t.ton||0,0)+' t'};
-  }));
+  }), {maxLegend:5});
 }
 
-function svgDonutGen(items) {
+// opts.maxLegend corta la LISTA de referencias en los primeros N ítems
+// (los de mayor valor, ya que vienen ordenados así) y agrega un link
+// "Ver más" que despliega el resto — la torta en sí (svgPaths) siempre
+// dibuja el 100% de los ítems, nunca se recorta. Sin opts.maxLegend se
+// muestra la lista entera, como antes.
+function svgDonutGen(items, opts) {
   var COLORS = ['#4472c4','#ed7d31','#a9d18e','#ffc000','#5b9bd5','#70ad47','#c00000','#7030a0','#00b0f0'];
   var total = items.reduce(function(s,a){ return s+a.val; },0) || 1;
   var cx=75, cy=75, r=55, rI=32;
-  var angle = -Math.PI/2, svgPaths = '', legend = '';
+  var maxLegend = (opts && opts.maxLegend) || 0;
+  var angle = -Math.PI/2, svgPaths = '', legendTop = '', legendResto = '', visibles = 0;
   items.forEach(function(a,i){
     var v = a.val;
     if (v <= 0) return;
@@ -6024,12 +6030,40 @@ function svgDonutGen(items) {
     var tituloExtra = a.extra ? (' ('+a.extra+')') : '';
     svgPaths += '<path d="M '+xi1+' '+yi1+' L '+x1+' '+y1+' A '+r+' '+r+' 0 '+lg+' 1 '+x2+' '+y2+' L '+xi2+' '+yi2+' A '+rI+' '+rI+' 0 '+lg+' 0 '+xi1+' '+yi1+' Z" fill="'+col+'"><title>'+a.label+': '+pct+'%'+tituloExtra+'</title></path>';
     var extraHtml = a.extra ? '<span style="color:var(--muted);flex-shrink:0;font-size:10px">'+a.extra+'</span>' : '';
-    legend += '<div style="display:flex;align-items:center;gap:5px;font-size:11px;margin-bottom:4px"><div style="width:9px;height:9px;border-radius:2px;background:'+col+';flex-shrink:0"></div><span style="color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+a.label+'</span>'+extraHtml+'<strong style="margin-left:auto;flex-shrink:0">'+pct+'%</strong></div>';
+    var fila = '<div style="display:flex;align-items:center;gap:5px;font-size:11px;margin-bottom:4px"><div style="width:9px;height:9px;border-radius:2px;background:'+col+';flex-shrink:0"></div><span style="color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+a.label+'</span>'+extraHtml+'<strong style="margin-left:auto;flex-shrink:0">'+pct+'%</strong></div>';
+    if (maxLegend && visibles >= maxLegend) { legendResto += fila; } else { legendTop += fila; }
+    visibles++;
     angle += slice;
   });
+  var legend = legendTop;
+  if (maxLegend && legendResto) {
+    var restantes = visibles - maxLegend;
+    legend += '<div class="donut-legend-rest" style="display:none">' + legendResto + '</div>'
+      + '<div onclick="toggleDonutLegend(event,this)" style="font-size:10px;color:#378add;cursor:pointer;margin-top:2px">Ver '+restantes+' más ▾</div>';
+  }
   return '<div style="display:flex;align-items:center;gap:10px">'
     + '<svg viewBox="0 0 150 150" width="110" height="110" style="flex-shrink:0"><g>' + svgPaths + '</g></svg>'
     + '<div style="flex:1;min-width:0">' + legend + '</div></div>';
+}
+
+// Expande/contrae el resto de la lista de un donut con "Ver más". Usa
+// previousElementSibling (no un id) a propósito: openChartModal clona
+// este HTML entero con innerHTML a otra parte del documento, y un id
+// fijo quedaría duplicado — así cada copia (la original y la del modal)
+// se controla a sí misma sin pisarse.
+function toggleDonutLegend(ev, btn) {
+  if (ev) ev.stopPropagation();
+  var resto = btn.previousElementSibling;
+  if (!resto) return;
+  var abierto = resto.style.display !== 'none';
+  if (abierto) {
+    resto.style.display = 'none';
+    btn.textContent = btn.getAttribute('data-cerrado') || btn.textContent;
+  } else {
+    resto.style.display = 'block';
+    btn.setAttribute('data-cerrado', btn.textContent);
+    btn.textContent = 'Ver menos ▴';
+  }
 }
 
 function svgBarrasApiladas(gastosArr) {
