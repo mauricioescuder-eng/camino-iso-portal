@@ -6458,6 +6458,7 @@ window._transpFiltroMatricula = window._transpFiltroMatricula || {};
 window._transpFiltroChofer = window._transpFiltroChofer || {};
 window._transpFiltroRubro = window._transpFiltroRubro || {};
 window._transpFiltroProveedor = window._transpFiltroProveedor || {};
+window._transpFiltroTexto = window._transpFiltroTexto || {};
 // Por defecto la tabla de Viajes solo muestra la última semana
 // cargada (con un botón "Ver más" para traer el resto) — se guarda
 // acá para que el estado sobreviva entre repintados.
@@ -6490,6 +6491,7 @@ function renderTranspTabla(data, tipo) {
     var _filtroChofer = window._transpFiltroChofer[tipo] || '';
     var _filtroRubro = window._transpFiltroRubro[tipo] || '';
     var _filtroProveedor = window._transpFiltroProveedor[tipo] || '';
+    var _filtroTexto = window._transpFiltroTexto[tipo] || '';
     var _inpStyle = 'padding:6px 10px;border:1px solid var(--border);border-radius:6px;background:var(--card);color:var(--text);font-size:13px';
 
     // Las opciones de Matrícula/Chofer salen siempre del set COMPLETO
@@ -6521,9 +6523,21 @@ function renderTranspTabla(data, tipo) {
         + '</select>';
     }
 
-    var _hayFiltrosTransp = _rango.desde || _rango.hasta || _filtroMat || _filtroChofer || _filtroRubro || _filtroProveedor;
+    // Buscador de texto libre — por ahora solo en Viajes (es la vista con
+    // más campos distintos para buscar: chofer, origen, destino, carga,
+    // remito...). Filtra en vivo mientras se escribe (evento 'input', no
+    // 'change') contra TODOS los valores de cada fila, sin tildes ni
+    // mayúsculas, para no obligar a escribir exacto.
+    var _buscadorHtml = '';
+    if (tipo === 'viajes') {
+      var _bEsc = String(_filtroTexto).replace(/"/g, '&quot;');
+      _buscadorHtml = '<input type="text" id="transp-filtro-texto" placeholder="🔍 Buscar matrícula, chofer, origen, destino, carga..." value="'+_bEsc+'" oninput="filtrarTranspPorTexto(\''+tipo+'\')" style="'+_inpStyle+';flex:1;min-width:220px">';
+    }
+
+    var _hayFiltrosTransp = _rango.desde || _rango.hasta || _filtroMat || _filtroChofer || _filtroRubro || _filtroProveedor || _filtroTexto;
 
     _mesFiltroHtml = '<div style="display:flex;align-items:center;gap:8px;padding:0 0 12px;flex-wrap:wrap">'
+      + _buscadorHtml
       + '<span style="font-size:12px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.05em">Desde:</span>'
       + '<input type="date" id="transp-rango-desde" value="'+_rango.desde+'" onchange="filtrarTranspPorRango(\''+tipo+'\')" style="'+_inpStyle+'">'
       + '<span style="font-size:12px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.05em">Hasta:</span>'
@@ -6548,6 +6562,18 @@ function renderTranspTabla(data, tipo) {
     if (_filtroChofer)     rows = rows.filter(function(r){ return (r['chofer']||'')     === _filtroChofer; });
     if (_filtroRubro)      rows = rows.filter(function(r){ return (r['rubro']||'')      === _filtroRubro; });
     if (_filtroProveedor)  rows = rows.filter(function(r){ return (r['proveedor']||'')  === _filtroProveedor; });
+    if (_filtroTexto) {
+      var _norm = function(s){
+        return String(s==null?'':s).toLowerCase()
+          .replace(/[áàäâã]/g,'a').replace(/[éèëê]/g,'e').replace(/[íìïî]/g,'i')
+          .replace(/[óòöôõ]/g,'o').replace(/[úùüû]/g,'u').replace(/ñ/g,'n');
+      };
+      var _buscado = _norm(_filtroTexto);
+      rows = rows.filter(function(r){
+        var _haystack = _norm(Object.keys(r).filter(function(k){ return k.charAt(0) !== '_'; }).map(function(k){ return r[k]; }).join(' | '));
+        return _haystack.indexOf(_buscado) >= 0;
+      });
+    }
   }
   // Guardamos también el subconjunto ya filtrado (lo que se ve en
   // pantalla) para que "Exportar a Excel" exporte exactamente eso.
@@ -8190,6 +8216,17 @@ function filtrarTranspPorMatriculaChofer(tipo) {
   var full = (window._transpTablaFull || {})[tipo] || [];
   renderTranspTabla(full, tipo);
 }
+function filtrarTranspPorTexto(tipo) {
+  var inp = document.getElementById('transp-filtro-texto');
+  window._transpFiltroTexto[tipo] = inp ? inp.value : '';
+  var full = (window._transpTablaFull || {})[tipo] || [];
+  renderTranspTabla(full, tipo);
+  // Después de repintar, el input es uno nuevo (el HTML se reconstruyó
+  // entero) — hay que devolverle el foco y el cursor al final, si no
+  // cada letra que se escribe obliga a hacer clic de nuevo en el campo.
+  var inp2 = document.getElementById('transp-filtro-texto');
+  if (inp2) { inp2.focus(); inp2.setSelectionRange(inp2.value.length, inp2.value.length); }
+}
 function cambiarMonedaFijosCards(val) {
   window._transpMonedaFijosCards = val;
   var full = (window._transpTablaFull || {})['costosFijos'] || [];
@@ -8201,6 +8238,7 @@ function limpiarRangoTransp(tipo) {
   window._transpFiltroChofer[tipo]    = '';
   window._transpFiltroRubro[tipo]     = '';
   window._transpFiltroProveedor[tipo] = '';
+  window._transpFiltroTexto[tipo]     = '';
   var full = (window._transpTablaFull || {})[tipo] || [];
   renderTranspTabla(full, tipo);
 }
