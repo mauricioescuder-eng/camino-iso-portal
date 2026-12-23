@@ -5445,13 +5445,19 @@ function renderTranspKPIs(data, viajes) {
   var destArr = Object.values(porDestino).sort(function(a,b){ return b.viajes-a.viajes; });
   if (destArr.length > 0) {
     var maxV = destArr[0].viajes || 1;
-    html += '<div class="chart-wrap"><h4>📍 Destinos más frecuentes</h4>';
-    destArr.forEach(function(d){
+    var destBarRow = function(d){
       var p = Math.round((d.viajes/maxV)*100);
-      html += '<div class="bar-row"><span class="bar-row-label">' + d.destino + '</span>'
+      return '<div class="bar-row"><span class="bar-row-label">' + d.destino + '</span>'
         + '<div class="bar-row-track"><div class="bar-row-fill" style="width:'+p+'%;background:#1E6B2E"></div></div>'
         + '<span class="bar-row-val">' + d.viajes + ' viajes · ' + fmtN(d.ton) + ' t</span></div>';
-    });
+    };
+    var destTop = destArr.slice(0,5), destResto = destArr.slice(5);
+    html += '<div class="chart-wrap"><h4>📍 Destinos más frecuentes</h4>';
+    destTop.forEach(function(d){ html += destBarRow(d); });
+    if (destResto.length > 0) {
+      html += '<div style="display:none">' + destResto.map(destBarRow).join('') + '</div>'
+        + '<div onclick="toggleDonutLegend(event,this)" style="font-size:12px;color:#378add;cursor:pointer;margin-top:6px">Ver '+destResto.length+' más ▾</div>';
+    }
     html += '</div>';
   }
 
