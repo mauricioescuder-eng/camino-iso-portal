@@ -584,6 +584,25 @@ tr:hover td{background:#faf9f6}
     <div id="ve-msg" style="text-align:center;font-size:13px;min-height:18px;margin-top:8px"></div>
   </div>
 </div>
+<div class="overlay" id="ov-comb-editar">
+  <div class="modal">
+    <h3>Editar carga de combustible</h3>
+    <div class="fg"><label>Fecha de la factura</label><input type="date" id="ce-fecha"></div>
+    <div class="fg"><label>Proveedor / Estación</label><input type="text" id="ce-proveedor"></div>
+    <div class="fg"><label>Matrícula del camión</label><input type="text" id="ce-matricula"></div>
+    <div class="fg"><label>Litros cargados</label><input type="number" id="ce-litros" placeholder="0" step="0.01"></div>
+    <div class="fg"><label>Precio por litro ($)</label><input type="number" id="ce-precio" placeholder="0" step="0.01"></div>
+    <div class="fg"><label>Total factura ($)</label><input type="number" id="ce-total" placeholder="0" step="0.01"></div>
+    <div class="fg"><label>N° de factura</label><input type="text" id="ce-factura"></div>
+    <div class="fg"><label>Km actuales del equipo</label><input type="number" id="ce-km" placeholder="0"></div>
+    <div class="fg"><label>Observaciones</label><textarea id="ce-observaciones" rows="2"></textarea></div>
+    <div class="mactions">
+      <button class="btn-c" onclick="closeEditarCombustible()">Cancelar</button>
+      <button class="btn-s" onclick="guardarEditarCombustible()">Guardar cambios</button>
+    </div>
+    <div id="ce-msg" style="text-align:center;font-size:13px;min-height:18px;margin-top:8px"></div>
+  </div>
+</div>
 <div class="overlay" id="ov-gps">
   <div class="modal" style="max-width:680px">
     <h3>📡 Cargar reporte de GPS</h3>
@@ -7611,6 +7630,7 @@ function renderTranspTabla(data, tipo) {
     var isMant = (tipo === 'mantenimientos');
     var isFijos = (tipo === 'costosFijos');
     var isViajes = (tipo === 'viajes');
+    var isComb = (tipo === 'combustible');
     // N° de mantenimiento: estable aunque se filtre por fecha o se
     // cambie la moneda de la tabla — se arma una sola vez a partir de
     // TODOS los registros (sin filtrar), ordenados por fecha. Se
@@ -7649,6 +7669,7 @@ function renderTranspTabla(data, tipo) {
       + (isMant ? th('Repuestos', 'r') : '')
       + (isFijos ? th('Acciones', 'r') : '')
       + (isViajes ? th('Acciones', 'r') : '')
+      + (isComb ? th('Acciones', 'r') : '')
       + '</tr></thead>';
 
     // Arma el <tbody> de filas para una lista de registros de
@@ -7664,6 +7685,7 @@ function renderTranspTabla(data, tipo) {
       var tieneRep = isMant && r.repuestos && r.repuestos.length > 0;
       if (isFijos) window._fijosRegistros[_mri] = r;
       if (isViajes) window._viajesRegistros[_mri] = r;
+      if (isComb) window._combRegistros[_mri] = r;
       // Cuando se eligió "Todo en $U"/"Todo en U$S", cada celda de
       // moneda se muestra convertida a esa única moneda, en vez de la
       // moneda original de esa fila.
@@ -7744,6 +7766,12 @@ function renderTranspTabla(data, tipo) {
         html += '<td style="padding:6px 8px;text-align:right;white-space:nowrap">'
           + '<button class="edit-btn" onclick="abrirEditarViaje('+_mri+')">✏️ Editar</button> '
           + '<button class="edit-btn" onclick="borrarViaje('+_mri+')" style="color:#c0392b;border-color:#f3c9c9">🗑️ Borrar</button>'
+          + '</td>';
+      }
+      if (isComb) {
+        html += '<td style="padding:6px 8px;text-align:right;white-space:nowrap">'
+          + '<button class="edit-btn" onclick="abrirEditarCombustible('+_mri+')">✏️ Editar</button> '
+          + '<button class="edit-btn" onclick="borrarCombustible('+_mri+')" style="color:#c0392b;border-color:#f3c9c9">🗑️ Borrar</button>'
           + '</td>';
       }
       html += '</tr>';
@@ -7919,6 +7947,7 @@ function toggleMantRepuestosFila(i) {
 window._mantRegistros = window._mantRegistros || {};
 window._fijosRegistros = window._fijosRegistros || {};
 window._viajesRegistros = window._viajesRegistros || {};
+window._combRegistros = window._combRegistros || {};
 var _meEditandoIdx = null;
 function abrirEditarMantenimiento(i) {
   var r = window._mantRegistros[i];
@@ -8150,6 +8179,80 @@ function borrarViaje(i) {
   });
 }
 
+// Editar/Borrar una carga de combustible — mismo patrón que Editar
+// Viaje: window._combRegistros se arma al pintar la tabla (en
+// renderTranspTabla), indexado por el mismo _mri de esa fila.
+var _ceEditandoIdx = null;
+function abrirEditarCombustible(i) {
+  var r = window._combRegistros[i];
+  if (!r) { toast('No se encontró el registro.', true); return; }
+  if (!r._fila) { toast('Este registro no tiene fila asociada — actualizá la página e intentá de nuevo.', true); return; }
+  _ceEditandoIdx = i;
+  document.getElementById('ce-fecha').value = r['fecha factura'] || '';
+  document.getElementById('ce-proveedor').value = r['proveedor'] || '';
+  document.getElementById('ce-matricula').value = r['matricula'] || '';
+  document.getElementById('ce-litros').value = r['litros'] || '';
+  document.getElementById('ce-precio').value = r['precio litro'] || '';
+  document.getElementById('ce-total').value = r['total'] || '';
+  document.getElementById('ce-factura').value = r['factura'] || '';
+  document.getElementById('ce-km').value = r['km actuales'] || '';
+  document.getElementById('ce-observaciones').value = r['observaciones'] || '';
+  document.getElementById('ce-msg').textContent = '';
+  document.getElementById('ov-comb-editar').classList.add('open');
+}
+function closeEditarCombustible() {
+  document.getElementById('ov-comb-editar').classList.remove('open');
+  _ceEditandoIdx = null;
+}
+function guardarEditarCombustible() {
+  if (_ceEditandoIdx === null) return;
+  var r = window._combRegistros[_ceEditandoIdx];
+  var msg = document.getElementById('ce-msg');
+  msg.style.color = 'var(--muted)';
+  msg.textContent = 'Guardando...';
+  callTranspAPI({
+    action: 'updateCombustible',
+    fila: r._fila,
+    fecha: document.getElementById('ce-fecha').value,
+    proveedor: document.getElementById('ce-proveedor').value,
+    matricula: document.getElementById('ce-matricula').value,
+    litros: document.getElementById('ce-litros').value,
+    precio_litro: document.getElementById('ce-precio').value,
+    total: document.getElementById('ce-total').value,
+    factura: document.getElementById('ce-factura').value,
+    km_actuales: document.getElementById('ce-km').value,
+    observaciones: document.getElementById('ce-observaciones').value
+  }, function(resp) {
+    if (resp && resp.ok) {
+      closeEditarCombustible();
+      toast('✓ Carga de combustible actualizada');
+      loadTransporte('combustible');
+    } else {
+      msg.style.color = '#c0392b';
+      msg.textContent = 'Error al guardar. Intentá de nuevo.';
+    }
+  }, function() {
+    msg.style.color = '#c0392b';
+    msg.textContent = 'No se pudo conectar. Intentá de nuevo.';
+  });
+}
+function borrarCombustible(i) {
+  var r = window._combRegistros[i];
+  if (!r) { toast('No se encontró el registro.', true); return; }
+  if (!r._fila) { toast('Este registro no tiene fila asociada — actualizá la página e intentá de nuevo.', true); return; }
+  if (!confirm('¿Borrar esta carga de combustible (' + (r['matricula']||'') + ', ' + (r['fecha factura']||'') + ', ' + (r['proveedor']||'') + ')? Esta acción no se puede deshacer.')) return;
+  callTranspAPI({ action: 'deleteCombustible', fila: r._fila }, function(resp) {
+    if (resp && resp.ok) {
+      toast('✓ Carga de combustible borrada');
+      loadTransporte('combustible');
+    } else {
+      toast('Error al borrar. Intentá de nuevo.', true);
+    }
+  }, function() {
+    toast('No se pudo conectar. Intentá de nuevo.', true);
+  });
+}
+
 function toggleRepCamion(id) {
   var row = document.getElementById(id);
   if (!row) return;
@@ -8347,6 +8450,7 @@ document.getElementById('ov-neu-editar').addEventListener('click',function(e){ i
 document.getElementById('ov-mant-editar').addEventListener('click',function(e){ if(e.target===this) closeEditarMantenimiento(); });
 document.getElementById('ov-fijo-editar').addEventListener('click',function(e){ if(e.target===this) closeEditarCostoFijo(); });
 document.getElementById('ov-viaje-editar').addEventListener('click',function(e){ if(e.target===this) closeEditarViaje(); });
+document.getElementById('ov-comb-editar').addEventListener('click',function(e){ if(e.target===this) closeEditarCombustible(); });
 document.getElementById('ov-gps').addEventListener('click',function(e){ if(e.target===this) closeGPSModal(); });
 document.getElementById('ov-doc-nuevo').addEventListener('click',function(e){ if(e.target===this) closeDocNuevo(); });
 // Precargar config al abrir la página
