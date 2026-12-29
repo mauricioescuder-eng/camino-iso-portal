@@ -3228,9 +3228,28 @@ function programaIndicadorEstado(row, col) {
   return menorEsMejor ? (vNum <= mNum ? 'ok' : 'bad') : (vNum >= mNum ? 'ok' : 'bad');
 }
 
+// Promedio de los valores numéricos cargados en las columnas de mes de
+// una fila de Indicadores (se calcula al vuelo para la tabla, nunca se
+// guarda en la planilla). Ignora las columnas fijas (Indicador/Cómo se
+// calcula/Unidad/Meta/Línea base) y cualquier mes vacío o no numérico
+// (ej. filas "Sí/No"), así no inventa un promedio donde no corresponde.
+function programaPromedioFila(r) {
+  var vals = [];
+  Object.keys(r).forEach(function(k){
+    if (PROGRAMA_IND_COLS_FIJAS.indexOf(k) >= 0) return;
+    var v = r[k];
+    if (v===undefined || v===null || v==='') return;
+    var n = parseFloat(String(v).replace(',', '.'));
+    if (!isNaN(n)) vals.push(n);
+  });
+  if (!vals.length) return null;
+  var avg = vals.reduce(function(s,n){ return s+n; }, 0) / vals.length;
+  return (Math.round(avg*100)/100).toString().replace('.', ',');
+}
+
 function pintarHojaGenerica(data, titulo, icono, esIndicadores, autoSet, ayudaMap, accion) {
   var cont = document.getElementById('programa-contenido');
-  var headers = data.headers || [];
+  var headers = (data.headers || []).slice();
   var rows = data.rows || [];
   if (!headers.length) { cont.innerHTML = '<div class="card" style="padding:30px;text-align:center;color:var(--muted)">No se encontró la hoja.</div>'; return; }
   if (!rows.length) {
@@ -3238,6 +3257,8 @@ function pintarHojaGenerica(data, titulo, icono, esIndicadores, autoSet, ayudaMa
     return;
   }
   var esActas = accion === 'actas';
+  // Columna "Promedio" al final de los meses — solo en Indicadores.
+  if (esIndicadores) headers.push('Promedio');
   var leyendaAuto = (autoSet && Object.keys(autoSet).length)
     ? '<div style="padding:0 16px 10px;font-size:11px;color:var(--muted)">⚙️ = calculado automáticamente desde Transporte (mes en curso)</div>' : '';
   var html = '<div class="card" style="overflow-x:auto"><div style="padding:14px 16px 10px;font-weight:700;font-size:14px">'+icono+' '+titulo+'</div>'
@@ -3249,6 +3270,10 @@ function pintarHojaGenerica(data, titulo, icono, esIndicadores, autoSet, ayudaMa
   rows.forEach(function(r){
     html += '<tr style="border-bottom:1px solid var(--border)">'
       + headers.map(function(h){
+          if (h === 'Promedio') {
+            var prom = programaPromedioFila(r);
+            return '<td style="padding:8px;font-weight:700;background:var(--gray)">' + (prom===null ? '<span style="color:var(--muted);font-weight:400">—</span>' : prom) + '</td>';
+          }
           var v = r[h];
           var vacio = v===undefined || v===null || v==='';
           var estado = esIndicadores ? programaIndicadorEstado(r, h) : null;
