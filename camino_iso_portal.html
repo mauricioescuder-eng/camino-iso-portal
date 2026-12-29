@@ -4911,6 +4911,19 @@ function renderTranspKPIs(data, viajes) {
   var kmPorLitro = totalLitros > 0 ? (totalKm / totalLitros) : 0;
 
   // ── POR CAMIÓN (DAX: agrupar Operaciones por ID_Camion) ───────
+  // "Resultados por camión" e "Ingresos por camión" son específicamente
+  // sobre camiones (tractores) — los remolques/semirremolques no generan
+  // ingreso propio, así que si tienen algún costo cargado a su matrícula
+  // (seguro, ITV, PNC) aparecían como "camión" con ingreso $0 y margen
+  // negativo, distorsionando el análisis. Se arma acá el set a excluir,
+  // y se usa tanto para esta tabla como para "Ingresos por camión" más
+  // abajo.
+  var _matsNoCamion = {};
+  flotaArr.forEach(function(f) {
+    var mat = String(f['matrícula'] || f['matricula'] || '').trim();
+    var tipo = String(f['tipo'] || '').toLowerCase();
+    if (mat && tipo.indexOf('remolque') >= 0) _matsNoCamion[mat] = true;
+  });
   var byTruck = {};
   viajes.forEach(function(v) {
     var m = v['matricula'] || 'Sin matrícula';
@@ -4932,6 +4945,7 @@ function renderTranspKPIs(data, viajes) {
     if (m && !byTruck[m]) byTruck[m] = {matricula:m, viajes:0, km:0, ton:0, ingresos:0, _diasSet:{}};
   });
   Object.keys(byTruck).forEach(function(m){ byTruck[m].km = _kmRealPorCamionDash[m] || 0; });
+  Object.keys(byTruck).forEach(function(m){ if (_matsNoCamion[m]) delete byTruck[m]; });
 
   // ── Período usado como base para "% de días activos" ──────────
   // Si hay un mes elegido en el filtro, la base es ese mes (o los días
@@ -5382,6 +5396,7 @@ function renderTranspKPIs(data, viajes) {
       var porMesCamion = {};
       viajes.forEach(function(v) {
         var mat = v['matricula'] || ''; if (!mat) return;
+        if (_matsNoCamion[mat]) return;
         var f = v['fecha viaje'] || v['timestamp'] || '';
         var key;
         if (mMesFiltradoCam) {
