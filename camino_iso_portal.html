@@ -7249,38 +7249,65 @@ function renderTranspTabla(data, tipo) {
         });
       });
       window._transpUltimoPrecioRep = _ultimoPrecioRep;
-      var _repArr = Object.keys(_repXNombre).map(function(k){ return _repXNombre[k]; })
-                      .sort(function(a,b){ return b.cantidad - a.cantidad; });
+
+      // Reemplaza la vieja tabla "Repuestos más usados" (un solo listado
+      // agregado, difícil de cruzar con el camión/factura de origen) por
+      // una tarjeta por mantenimiento con buscador — pedido explícito del
+      // usuario: "lo veo muy entreverado... me gustaría reemplazarla".
+      // Cada tarjeta trae su propia tabla de repuestos (repuesto/
+      // cantidad/precio unitario/total) y el buscador filtra por nombre
+      // de repuesto o matrícula sin tener que abrir cada una.
       var _repuestosAnalisisHtml = '';
-      if (_repArr.length > 0) {
-        function _repRow(x) {
-          var _nEsc = String(x.nombre||'').replace(/\\/g,'\\\\').replace(/'/g,"\\'");
-          return '<tr style="border-bottom:1px solid var(--border)">'
-            + '<td style="padding:6px 8px;font-size:12px;cursor:pointer;color:#185fa5;vertical-align:top" onclick="verUltimoPrecioRepuesto(\''+_nEsc+'\')" title="Click para ver el último precio pagado">'+x.nombre+'</td>'
-            + '<td style="padding:6px 8px;font-size:12px;text-align:right;font-weight:700;vertical-align:top">'+fmtN(x.cantidad,0)+'</td>'
-            + '<td style="padding:6px 8px;font-size:12px;text-align:right;vertical-align:top">'+fmt$(x.costo)+'</td>'
-            + '</tr>';
-        }
-        var _repRows = _repArr.slice(0, 5).map(_repRow).join('');
-        var _repResto = _repArr.slice(5);
-        if (_repResto.length > 0) {
-          _repRows += '<tr id="rep-mas-usados-resto" style="display:none">'
-            + '<td colspan="3" style="padding:0">'
-            + '<table style="width:100%;border-collapse:collapse"><tbody>' + _repResto.map(_repRow).join('') + '</tbody></table>'
-            + '</td></tr>'
-            + '<tr><td colspan="3" style="padding:6px 8px;text-align:center">'
-            + '<a href="javascript:void(0)" onclick="toggleMantGrupo(\'rep-mas-usados-resto\')" style="color:#185fa5;text-decoration:none;font-size:12px;font-weight:600">Mostrar +</a>'
-            + '</td></tr>';
-        }
+      if (rows.length > 0) {
+        var _mantCardsOrdenadas = rows.slice().sort(function(a,b){
+          var fa = a['fecha']||a['timestamp']||'', fb = b['fecha']||b['timestamp']||'';
+          return fa < fb ? 1 : (fa > fb ? -1 : 0);
+        });
+        var _mantCardsRows = _mantCardsOrdenadas.map(function(r, _mcIdx){
+          var mat = r.matricula || 'Sin matrícula';
+          var area = r['area'] || '';
+          var tipoInt = r['tipo'] || '';
+          var prov = r['taller'] || r['proveedor'] || '';
+          var reps = r.repuestos || [];
+          var nRep = reps.length;
+          var slug = 'mant-card-det-' + _mcIdx;
+          var searchKey = [mat, area, tipoInt, r['detalle']||'', prov].concat(reps.map(function(x){ return x.nombre||''; })).join(' ').toLowerCase();
+          var detalleTabla = nRep > 0
+            ? ('<table style="width:100%;border-collapse:collapse;font-size:12px">'
+                + '<thead><tr style="background:var(--border)">'
+                + '<th style="padding:5px 8px;text-align:left">Repuesto</th>'
+                + '<th style="padding:5px 8px;text-align:right">Cantidad</th>'
+                + '<th style="padding:5px 8px;text-align:right">Precio unitario</th>'
+                + '<th style="padding:5px 8px;text-align:right">Total</th>'
+                + '</tr></thead><tbody>'
+                + reps.map(function(rep){
+                    var _nEsc = String(rep.nombre||'').replace(/\\/g,'\\\\').replace(/'/g,"\\'");
+                    return '<tr style="border-bottom:1px solid var(--border)">'
+                      + '<td style="padding:6px 8px;cursor:pointer;color:#185fa5" onclick="verUltimoPrecioRepuesto(\''+_nEsc+'\')" title="Click para ver el último precio pagado">'+rep.nombre+'</td>'
+                      + '<td style="padding:6px 8px;text-align:right">'+fmtN(rep.cantidad,0)+'</td>'
+                      + '<td style="padding:6px 8px;text-align:right">'+fmtMon(rep.costo_unitario, r['moneda'])+'</td>'
+                      + '<td style="padding:6px 8px;text-align:right;font-weight:700">'+fmtMon(rep.costo_total, r['moneda'])+'</td>'
+                      + '</tr>';
+                  }).join('')
+                + '</tbody></table>')
+            : '<div style="padding:4px 8px;color:var(--muted);font-size:12px">Sin repuestos cargados en detalle — solo el costo total.</div>';
+          return '<div class="mant-card-busc" data-search="'+searchKey.replace(/"/g,'&quot;')+'" style="border:1px solid var(--border);border-radius:10px;background:var(--card);margin-bottom:8px;overflow:hidden">'
+            + '<div style="display:flex;align-items:center;gap:12px;padding:10px 14px;cursor:pointer;flex-wrap:wrap" onclick="toggleRepCamion(\''+slug+'\')">'
+            + '<div style="font-size:12px;color:var(--muted);width:72px;flex:none">'+(r['fecha']||'')+'</div>'
+            + '<div style="font-size:12px;font-weight:700;flex:none">🚛 '+mat+'</div>'
+            + '<div style="font-size:12px;flex:1;min-width:120px">'+(area||'—')+(tipoInt?' · '+tipoInt:'')+'</div>'
+            + '<div style="font-size:12px;color:var(--muted);flex:none">'+(prov||'')+'</div>'
+            + '<div style="font-size:12px;font-weight:700;flex:none;width:90px;text-align:right">'+fmt$(toUYU(r['costo'], r['moneda']))+'</div>'
+            + '<div style="font-size:11px;font-weight:700;color:#0f6e56;background:#e8f5e9;border-radius:20px;padding:2px 10px;flex:none">'+nRep+' repuesto'+(nRep===1?'':'s')+'</div>'
+            + '</div>'
+            + '<div id="'+slug+'" style="display:none;border-top:1px solid var(--border);padding:8px 14px 12px;background:var(--gray)">'+detalleTabla+'</div>'
+            + '</div>';
+        }).join('');
         _repuestosAnalisisHtml = '<div class="chart-wrap" style="margin:0 0 16px;padding:16px 18px">'
-          + '<h4 style="margin:0 0 10px;font-size:13px">🔩 Repuestos más usados</h4>'
-          + '<div style="font-size:11px;color:var(--muted);margin-bottom:8px">Según los campos de repuesto cargados en el formulario de mantenimiento'+(_repResto.length>0?' — top 10, el resto se puede expandir':'')+'.</div>'
-          + '<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse">'
-          + '<thead><tr style="background:var(--gray)">'
-          + '<th style="padding:5px 8px;text-align:left;font-size:11px">Repuesto</th>'
-          + '<th style="padding:5px 8px;text-align:right;font-size:11px">Cantidad total</th>'
-          + '<th style="padding:5px 8px;text-align:right;font-size:11px">Costo UYU</th>'
-          + '</tr></thead><tbody>' + _repRows + '</tbody></table></div></div>';
+          + '<h4 style="margin:0 0 10px;font-size:13px">🔩 Mantenimientos — buscar por repuesto o camión</h4>'
+          + '<input type="text" placeholder="🔍 Buscar repuesto o camión…" oninput="filtrarMantCardsBuscador(this)" style="width:100%;max-width:420px;padding:8px 12px;margin-bottom:8px;border:1px solid var(--border);border-radius:8px;font-size:13px;background:var(--card);color:var(--text)">'
+          + '<div id="mant-cards-contador" style="font-size:11px;color:var(--muted);margin-bottom:8px">'+_mantCardsOrdenadas.length+' mantenimiento'+(_mantCardsOrdenadas.length===1?'':'s')+'</div>'
+          + '<div>' + _mantCardsRows + '</div></div>';
       }
 
       // ── Repuestos por camión (qué artículo consumió cada equipo) ──
@@ -8297,6 +8324,26 @@ function toggleRepCamion(id) {
   var row = document.getElementById(id);
   if (!row) return;
   row.style.display = (row.style.display === 'none') ? '' : 'none';
+}
+
+// Buscador de la sección "Mantenimientos — buscar por repuesto o camión"
+// (reemplaza la vieja tabla "Repuestos más usados"): filtra las tarjetas
+// por coincidencia de texto contra el data-search de cada una (matrícula,
+// área, tipo, detalle, proveedor y nombres de repuesto), sin pedirle nada
+// de nuevo a la API.
+function filtrarMantCardsBuscador(inputEl) {
+  var q = (inputEl.value || '').toLowerCase().trim();
+  var cards = document.querySelectorAll('.mant-card-busc');
+  var visibles = 0;
+  cards.forEach(function(c){
+    var coincide = !q || (c.getAttribute('data-search') || '').indexOf(q) >= 0;
+    c.style.display = coincide ? '' : 'none';
+    if (coincide) visibles++;
+  });
+  var cont = document.getElementById('mant-cards-contador');
+  if (cont) cont.textContent = q
+    ? (visibles + ' resultado' + (visibles===1?'':'s') + ' para "' + inputEl.value + '"')
+    : (cards.length + ' mantenimiento' + (cards.length===1?'':'s'));
 }
 
 // Último precio pagado por un repuesto — v1 simple con toast, para ver
