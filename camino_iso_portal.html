@@ -396,6 +396,7 @@ tr:hover td{background:#faf9f6}
             <button class="fb" id="tab-costos-fijos" onclick="loadTransporte('costos-fijos',this)">💰 Costos Fijos</button>
             <button class="fb" id="tab-ver-fijos" onclick="loadTransporte('tabla-fijos',this)">📋 Ver Fijos</button>
             <button class="fb" id="tab-infraestructura" onclick="loadTransporte('infraestructura',this)">🏗️ Infraestructura</button>
+            <button class="fb" id="tab-stock" onclick="loadTransporte('stock',this)">📦 Stock de repuestos</button>
             <button class="fb" id="tab-neumaticos" style="display:none" onclick="loadTransporte('neumaticos',this)">🛞 Neumáticos</button>
             <button class="fb" id="tab-ordenes" style="display:none" onclick="loadTransporte('ordenesCompra',this)">📝 Órdenes de Compra</button>
             <button class="fb" onclick="refrescarTransporte()" title="Forzar datos actualizados (por si acaban de cargar algo)">🔄 Actualizar</button>
@@ -2623,6 +2624,12 @@ function loadTransporte(vista, btn) {
       }, function() {
         document.getElementById('transp-contenido').innerHTML = '<div style="padding:40px;text-align:center;color:var(--muted)">No se pudo conectar con la API.</div>';
       });
+    } else if (vista === 'stock') {
+      callTranspAPI({action:'stockRepuestos'}, function(data) {
+        renderStockRepuestos(Array.isArray(data) ? data : []);
+      }, function() {
+        document.getElementById('transp-contenido').innerHTML = '<div style="padding:40px;text-align:center;color:var(--muted)">No se pudo conectar con la API.</div>';
+      });
     } else {
       // "Ver Fijos" pide la acción 'costosFijos' al backend — el nombre
       // de la vista ('tabla-fijos') no coincide con el de la acción,
@@ -3906,6 +3913,172 @@ function guardarGastoInfraestructura() {
       msg.style.color = '#1E6B2E';
       msg.textContent = '✓ Guardado correctamente';
       loadTransporte('infraestructura');
+    } else {
+      msg.style.color = '#c0392b';
+      msg.textContent = 'Error al guardar. Intentá de nuevo.';
+    }
+  }, function() {
+    msg.style.color = '#c0392b';
+    msg.textContent = 'Error de conexión.';
+  });
+}
+
+// ── Stock de repuestos (depósito propio) ─────────────────────────
+// Registro de movimientos (Entrada/Salida), 100% manual — no se
+// descuenta solo cuando se carga un mantenimiento, porque muchas
+// veces el repuesto de un mantenimiento se compra directo y nunca
+// pasa por este depósito (pedido explícito del usuario: "el stock va
+// a estar en paralelo a las compras"). El disponible de cada repuesto
+// se calcula sumando sus Entradas y restando sus Salidas.
+function renderStockRepuestos(rows) {
+  window._stockRows = rows;
+  var cont = document.getElementById('transp-contenido');
+
+  var porRepuesto = {};
+  rows.forEach(function(r){
+    var key = String(r.repuesto||'Sin nombre').trim();
+    if (!porRepuesto[key]) porRepuesto[key] = {repuesto:key, categoria:r.categoria||'', disponible:0, ultimoCosto:0, ultimaFecha:'', proveedor:r.proveedor||''};
+    var g = porRepuesto[key];
+    var signo = r.tipo === 'salida' ? -1 : 1;
+    g.disponible += signo * (r.cantidad||0);
+    // Para categoría/costo/proveedor de referencia se usa el movimiento
+    // más reciente por fecha (mismo criterio que "último precio pagado"
+    // en Mantenimientos).
+    if (!g.ultimaFecha || String(r.fecha||'') >= g.ultimaFecha) {
+      g.ultimaFecha = r.fecha||'';
+      if (r.categoria) g.categoria = r.categoria;
+      if (r.costo_unitario) g.ultimoCosto = r.costo_unitario;
+      if (r.proveedor) g.proveedor = r.proveedor;
+    }
+  });
+  var stockArr = Object.keys(porRepuesto).map(function(k){ return porRepuesto[k]; })
+                   .sort(function(a,b){ return a.disponible - b.disponible; });
+
+  var agotados = stockArr.filter(function(x){ return x.disponible <= 0; }).length;
+  var valorizacion = stockArr.reduce(function(s,x){ return s + (x.disponible > 0 ? x.disponible * x.ultimoCosto : 0); }, 0);
+
+  var stockHtml = stockArr.map(function(x){
+    var col = x.disponible <= 0 ? '#a32d2d' : x.disponible <= 2 ? '#b97c0a' : '#0f6e56';
+    var bg  = x.disponible <= 0 ? '#fdecea' : x.disponible <= 2 ? '#fff8e1' : '#e8f5e9';
+    return '<tr style="border-bottom:1px solid var(--border)">'
+      + '<td style="padding:6px 8px;font-size:12px;font-weight:600">'+x.repuesto+'</td>'
+      + '<td style="padding:6px 8px;font-size:11px;color:var(--muted)">'+(x.categoria||'—')+'</td>'
+      + '<td style="padding:6px 8px;text-align:right"><span style="font-size:12px;font-weight:700;color:'+col+';background:'+bg+';border-radius:12px;padding:2px 10px">'+fmtN(x.disponible,0)+'</span></td>'
+      + '<td style="padding:6px 8px;font-size:12px;text-align:right">'+(x.ultimoCosto ? fmt$(x.ultimoCosto) : '—')+'</td>'
+      + '<td style="padding:6px 8px;font-size:12px;text-align:right">'+(x.disponible>0 ? fmt$(x.disponible*x.ultimoCosto) : '—')+'</td>'
+      + '</tr>';
+  }).join('');
+
+  var movHtml = rows.slice().sort(function(a,b){ return (b.fecha||'').localeCompare(a.fecha||''); }).map(function(r){
+    var esSalida = r.tipo === 'salida';
+    return '<tr style="border-bottom:1px solid var(--border)">'
+      + '<td style="padding:6px 8px;font-size:12px">'+(r.fecha||'—')+'</td>'
+      + '<td style="padding:6px 8px;font-size:12px">'+(r.repuesto||'—')+'</td>'
+      + '<td style="padding:6px 8px;font-size:11px;color:var(--muted)">'+(r.categoria||'—')+'</td>'
+      + '<td style="padding:6px 8px;font-size:11px;font-weight:700;color:'+(esSalida?'#a32d2d':'#0f6e56')+'">'+(esSalida?'↓ Salida':'↑ Entrada')+'</td>'
+      + '<td style="padding:6px 8px;font-size:12px;text-align:right">'+fmtN(r.cantidad,0)+'</td>'
+      + '<td style="padding:6px 8px;font-size:12px;text-align:right">'+(r.costo_unitario ? fmt$(r.costo_unitario) : '—')+'</td>'
+      + '<td style="padding:6px 8px;font-size:12px">'+(r.proveedor||'—')+'</td>'
+      + '<td style="padding:6px 8px;font-size:11px;color:var(--muted)">'+(r.observaciones||'—')+'</td>'
+      + '</tr>';
+  }).join('');
+
+  cont.innerHTML =
+    '<div style="max-width:560px;margin:0 auto 24px;padding:24px 0 0">' +
+    '<h3 style="margin:0 0 20px;font-size:18px;color:var(--text)">Registrar movimiento de stock</h3>' +
+    '<div style="background:#fff;border:1px solid var(--border);border-radius:12px;padding:24px;display:flex;flex-direction:column;gap:16px">' +
+    '<div style="display:grid;grid-template-columns:1fr 1fr;gap:16px">' +
+    '<div><label style="font-size:12px;font-weight:600;color:var(--muted);display:block;margin-bottom:6px">FECHA</label>' +
+    '<input type="date" id="sr-fecha" style="width:100%;padding:9px 12px;border:1px solid var(--border);border-radius:8px;font-size:14px;box-sizing:border-box" value="'+new Date().toISOString().substring(0,10)+'"></div>' +
+    '<div><label style="font-size:12px;font-weight:600;color:var(--muted);display:block;margin-bottom:6px">TIPO</label>' +
+    '<select id="sr-tipo" style="width:100%;padding:9px 12px;border:1px solid var(--border);border-radius:8px;font-size:14px;box-sizing:border-box"><option value="entrada">↑ Entrada (compra para stock)</option><option value="salida">↓ Salida (se usó del depósito)</option></select></div>' +
+    '</div>' +
+    '<div><label style="font-size:12px;font-weight:600;color:var(--muted);display:block;margin-bottom:6px">REPUESTO</label>' +
+    '<input type="text" id="sr-repuesto" placeholder="Ej: Filtro de aceite" style="width:100%;padding:9px 12px;border:1px solid var(--border);border-radius:8px;font-size:14px;box-sizing:border-box"></div>' +
+    '<div style="display:grid;grid-template-columns:1fr 1fr;gap:16px">' +
+    '<div><label style="font-size:12px;font-weight:600;color:var(--muted);display:block;margin-bottom:6px">CATEGORÍA</label>' +
+    '<input type="text" id="sr-categoria" placeholder="Ej: Frenos, Filtros y lubricantes..." style="width:100%;padding:9px 12px;border:1px solid var(--border);border-radius:8px;font-size:14px;box-sizing:border-box"></div>' +
+    '<div><label style="font-size:12px;font-weight:600;color:var(--muted);display:block;margin-bottom:6px">CANTIDAD</label>' +
+    '<input type="number" id="sr-cantidad" placeholder="0" style="width:100%;padding:9px 12px;border:1px solid var(--border);border-radius:8px;font-size:14px;box-sizing:border-box"></div>' +
+    '</div>' +
+    '<div style="display:grid;grid-template-columns:1fr 1fr;gap:16px">' +
+    '<div><label style="font-size:12px;font-weight:600;color:var(--muted);display:block;margin-bottom:6px">COSTO UNITARIO</label>' +
+    '<input type="number" id="sr-costo" placeholder="0" style="width:100%;padding:9px 12px;border:1px solid var(--border);border-radius:8px;font-size:14px;box-sizing:border-box"></div>' +
+    '<div><label style="font-size:12px;font-weight:600;color:var(--muted);display:block;margin-bottom:6px">PROVEEDOR</label>' +
+    '<input type="text" id="sr-proveedor" style="width:100%;padding:9px 12px;border:1px solid var(--border);border-radius:8px;font-size:14px;box-sizing:border-box"></div>' +
+    '</div>' +
+    '<div><label style="font-size:12px;font-weight:600;color:var(--muted);display:block;margin-bottom:6px">OBSERVACIONES</label>' +
+    '<input type="text" id="sr-observaciones" style="width:100%;padding:9px 12px;border:1px solid var(--border);border-radius:8px;font-size:14px;box-sizing:border-box"></div>' +
+    '<button onclick="guardarMovimientoStockUI()" style="padding:12px;background:#1E6B2E;color:#fff;border:none;border-radius:8px;font-size:15px;font-weight:600;cursor:pointer;margin-top:4px">Guardar</button>' +
+    '<div id="sr-msg" style="text-align:center;font-size:13px;min-height:20px"></div>' +
+    '</div></div>' +
+
+    '<div class="kpibig-grid" style="margin-bottom:16px">' +
+    kpiBig('Repuestos distintos', fmtN(stockArr.length,0), '#1a1a18', '#f5f5f3') +
+    kpiBig('Agotados', fmtN(agotados,0), agotados>0?'#a32d2d':'#0f6e56', agotados>0?'#fdecea':'#e8f5e9') +
+    kpiBig('Valorización estimada', fmt$(valorizacion), '#185fa5', '#eaf2fb') +
+    '</div>' +
+
+    '<div class="chart-wrap" style="margin:0 0 16px;padding:16px 18px">' +
+    '<h4 style="margin:0 0 10px;font-size:13px">📦 Stock disponible</h4>' +
+    (stockArr.length
+      ? '<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse">'
+        + '<thead><tr style="background:var(--gray)">'
+        + '<th style="padding:5px 8px;text-align:left;font-size:11px">Repuesto</th>'
+        + '<th style="padding:5px 8px;text-align:left;font-size:11px">Categoría</th>'
+        + '<th style="padding:5px 8px;text-align:right;font-size:11px">Disponible</th>'
+        + '<th style="padding:5px 8px;text-align:right;font-size:11px">Último costo</th>'
+        + '<th style="padding:5px 8px;text-align:right;font-size:11px">Valorización</th>'
+        + '</tr></thead><tbody>' + stockHtml + '</tbody></table></div>'
+      : '<div style="padding:20px;text-align:center;color:var(--muted)">Todavía no hay movimientos de stock cargados.</div>') +
+    '</div>' +
+
+    '<div class="chart-wrap" style="padding:16px 18px">' +
+    '<h4 style="margin:0 0 10px;font-size:13px">📋 Movimientos</h4>' +
+    (rows.length
+      ? '<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse">'
+        + '<thead><tr style="background:var(--gray)">'
+        + '<th style="padding:5px 8px;text-align:left;font-size:11px">Fecha</th>'
+        + '<th style="padding:5px 8px;text-align:left;font-size:11px">Repuesto</th>'
+        + '<th style="padding:5px 8px;text-align:left;font-size:11px">Categoría</th>'
+        + '<th style="padding:5px 8px;text-align:left;font-size:11px">Tipo</th>'
+        + '<th style="padding:5px 8px;text-align:right;font-size:11px">Cantidad</th>'
+        + '<th style="padding:5px 8px;text-align:right;font-size:11px">Costo unitario</th>'
+        + '<th style="padding:5px 8px;text-align:left;font-size:11px">Proveedor</th>'
+        + '<th style="padding:5px 8px;text-align:left;font-size:11px">Observaciones</th>'
+        + '</tr></thead><tbody>' + movHtml + '</tbody></table></div>'
+      : '<div style="padding:20px;text-align:center;color:var(--muted)">Sin movimientos todavía.</div>') +
+    '</div>';
+}
+
+function guardarMovimientoStockUI() {
+  var fecha         = document.getElementById('sr-fecha').value;
+  var tipo          = document.getElementById('sr-tipo').value;
+  var repuesto      = document.getElementById('sr-repuesto').value;
+  var categoria     = document.getElementById('sr-categoria').value;
+  var cantidad      = document.getElementById('sr-cantidad').value;
+  var costo         = document.getElementById('sr-costo').value;
+  var proveedor     = document.getElementById('sr-proveedor').value;
+  var observaciones = document.getElementById('sr-observaciones').value;
+  var msg           = document.getElementById('sr-msg');
+
+  if (!fecha || !repuesto || !cantidad) {
+    msg.style.color = '#c0392b';
+    msg.textContent = 'Completá fecha, repuesto y cantidad.';
+    return;
+  }
+  msg.style.color = 'var(--muted)';
+  msg.textContent = 'Guardando...';
+
+  callTranspAPI({
+    action: 'guardarMovimientoStock',
+    fecha: fecha, tipo: tipo, repuesto: repuesto, categoria: categoria,
+    cantidad: cantidad, costo_unitario: costo, proveedor: proveedor, observaciones: observaciones
+  }, function(resp) {
+    if (resp && resp.ok) {
+      msg.style.color = '#1E6B2E';
+      msg.textContent = '✓ Guardado correctamente';
+      loadTransporte('stock');
     } else {
       msg.style.color = '#c0392b';
       msg.textContent = 'Error al guardar. Intentá de nuevo.';
